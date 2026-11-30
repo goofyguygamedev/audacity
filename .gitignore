@@ -277,3 +277,10 @@ CMakeUserPresets.json
 
 .claude/settings.local.json
 _deps/
+
+# Local AI-assistant workspace for the daw/main fork (intentionally untracked; see .ai/README.md)
+/AGENTS.md
+/CLAUDE.md
+/CLAUDE.local.md
+/.ai/
+/.claude/
