@@ -24,6 +24,8 @@ constexpr FadeTypes::Type toFadeTypesType(trackedit::FadeType type)
         return FadeTypes::Type::EQUAL_POWER;
     case trackedit::FadeType::SCurve:
         return FadeTypes::Type::S_CURVE;
+    case trackedit::FadeType::Custom: // daw/main
+        return FadeTypes::Type::CUSTOM;
     default:
         assert(false);
         return FadeTypes::Type::LINEAR;
@@ -43,6 +45,8 @@ constexpr trackedit::FadeType toTrackeditFadeType(FadeTypes::Type type)
         return trackedit::FadeType::EqualPower;
     case FadeTypes::Type::S_CURVE:
         return trackedit::FadeType::SCurve;
+    case FadeTypes::Type::CUSTOM: // daw/main
+        return trackedit::FadeType::Custom;
     case FadeTypes::Type::LINEAR:
     default:
         return trackedit::FadeType::Linear;

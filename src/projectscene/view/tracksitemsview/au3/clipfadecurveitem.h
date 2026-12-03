@@ -5,6 +5,7 @@
 
 #include <QColor>
 #include <QQuickPaintedItem>
+#include <QVariantList>
 
 #include "types/projectscenetypes.h"
 #include "../fadetypeconversion.h"
@@ -28,6 +29,9 @@ class ClipFadeCurveItem : public QQuickPaintedItem
     Q_PROPERTY(qreal drawingTop READ drawingTop WRITE setDrawingTop FINAL)
     //! E.g. while the fade is dragged
     Q_PROPERTY(bool highlighted READ highlighted WRITE setHighlighted FINAL)
+    // daw/main: the control points of a CUSTOM fade (gains, evenly spaced from the silent end), and whether to show them
+    Q_PROPERTY(QVariantList curvePoints READ curvePoints WRITE setCurvePoints FINAL)
+    Q_PROPERTY(bool showPoints READ showPoints WRITE setShowPoints FINAL)
 
 public:
     explicit ClipFadeCurveItem(QQuickItem* parent = nullptr);
@@ -48,6 +52,13 @@ public:
     void setDrawingTop(qreal top);
     bool highlighted() const { return m_highlighted; }
     void setHighlighted(bool highlighted);
+    // daw/main
+    QVariantList curvePoints() const { return m_curvePoints; }
+    void setCurvePoints(const QVariantList& points);
+    bool showPoints() const { return m_showPoints; }
+    void setShowPoints(bool show);
+    //! The gain of the fade at `t`, from 0 (silent end) to 1 (unfaded end)
+    Q_INVOKABLE double gainAt(double t) const;
 
 private:
     template<typename T>
@@ -55,6 +66,7 @@ private:
 
     void drawBoundaryLine(QPainter& painter) const;
     void drawCurve(QPainter& painter) const;
+    void drawPoints(QPainter& painter) const; // daw/main
 
     bool m_isFadeIn = true;
     qreal m_fadeX = 0;
@@ -63,5 +75,7 @@ private:
     qreal m_lineX = 0;
     qreal m_drawingTop = 0;
     bool m_highlighted = false;
+    QVariantList m_curvePoints; // daw/main
+    bool m_showPoints = false; // daw/main
 };
 }

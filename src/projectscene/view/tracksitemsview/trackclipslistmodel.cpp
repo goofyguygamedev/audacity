@@ -14,6 +14,11 @@
 
 #include "types/projectscenetypes.h"
 
+// daw/main
+#include "au3/fadecurveutils.h"
+#include "cliploopextend.h"
+#include "../timeline/timelinecontext.h"
+
 #include "log.h"
 
 using namespace au::projectscene;
@@ -959,4 +964,89 @@ bool TrackClipsListModel::isStereo() const
 ClipStyles::Style TrackClipsListModel::clipStyle() const
 {
     return projectSceneConfiguration()->clipStyle();
+}
+
+// ---- daw/main: curve-adjustable fades and the loop-extend handle
+
+std::vector<double> TrackClipsListModel::currentFadeCurve(const trackedit::Clip& clip, trackedit::ClipSide side,
+                                                          int pointsIfPreset) const
+{
+    const bool fadeIn = side == trackedit::ClipSide::Left;
+    const trackedit::FadeType type = fadeIn ? clip.fadeInType : clip.fadeOutType;
+    const std::vector<double>& curve = fadeIn ? clip.fadeInCurve : clip.fadeOutCurve;
+    if (type == trackedit::FadeType::Custom && !curve.empty()) {
+        return curve;
+    }
+    // A preset shape becomes a custom one that looks the same
+    return fadecurve::presetCurve(type, pointsIfPreset);
+}
+
+void TrackClipsListModel::startClipFadeCurveDrag(const ClipKey& key, ClipSides::Side side, double t)
+{
+    m_fadeCurveDrag.reset();
+    const trackedit::ITrackeditProjectPtr prj = globalContext()->currentTrackeditProject();
+    if (!prj) {
+        return;
+    }
+    const trackedit::ClipSide clipSide = toTrackeditClipSide(side);
+    FadeCurveDrag drag;
+    drag.key = key.key;
+    drag.side = clipSide;
+    drag.points = currentFadeCurve(prj->clip(key.key), clipSide, fadecurve::defaultPoints);
+    drag.point = fadecurve::nearestPoint(drag.points, t);
+    if (drag.point < 0) {
+        return;
+    }
+    m_fadeCurveDrag = std::move(drag);
+}
+
+bool TrackClipsListModel::dragClipFadeCurve(double gain, bool completed)
+{
+    if (!m_fadeCurveDrag) {
+        return false;
+    }
+    m_fadeCurveDrag->points[m_fadeCurveDrag->point] = std::clamp(gain, 0.0, 1.0);
+    const bool changed = dawClipEdits()->setClipFadeCurve(m_fadeCurveDrag->key, m_fadeCurveDrag->side, m_fadeCurveDrag->points,
+                                                          completed);
+    if (completed) {
+        m_fadeCurveDrag.reset();
+    }
+    return changed;
+}
+
+bool TrackClipsListModel::changeClipFadeCurvePointCount(const ClipKey& key, ClipSides::Side side, int delta)
+{
+    const trackedit::ITrackeditProjectPtr prj = globalContext()->currentTrackeditProject();
+    if (!prj || delta == 0) {
+        return false;
+    }
+    const trackedit::ClipSide clipSide = toTrackeditClipSide(side);
+    const std::vector<double> current = currentFadeCurve(prj->clip(key.key), clipSide, fadecurve::defaultPoints);
+    const int currentCount = static_cast<int>(current.size());
+    const int count = std::clamp(currentCount + delta, 1, fadecurve::maxPoints());
+    if (count == currentCount) {
+        return false;
+    }
+    return dawClipEdits()->setClipFadeCurve(key.key, clipSide, fadecurve::resampled(current, count), true);
+}
+
+double TrackClipsListModel::loopExtendLength(const ClipKey& key, double rawLength) const
+{
+    const trackedit::ITrackeditProjectPtr prj = globalContext()->currentTrackeditProject();
+    if (!prj) {
+        return 0.0;
+    }
+    const trackedit::Clip clip = prj->clip(key.key);
+    const double unit = dawClipEdits()->clipLoopDuration(key.key).to_double();
+    const double maxLength = dawClipEdits()->maxClipLoopLength(key.key).to_double();
+    std::function<double(double)> snapToGrid;
+    if (m_context && m_context->isSnapEnabled()) {
+        snapToGrid = [this](double t) { return m_context->applySnapToTime(t); };
+    }
+    return cliploop::loopLength(rawLength, unit, clip.startTime, maxLength, snapToGrid);
+}
+
+bool TrackClipsListModel::extendClipLoop(const ClipKey& key, double length)
+{
+    return dawClipEdits()->extendClipLoop(key.key, length);
 }

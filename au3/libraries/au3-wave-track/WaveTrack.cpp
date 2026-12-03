@@ -72,6 +72,8 @@ void SetFades(WaveClip& clip, const ClipFades::Snapshot& fades)
 {
     auto& clipFades = ClipFades::Get(clip);
     clipFades.setFadeInType(fades.fadeInType);
+    clipFades.setFadeInSpline(fades.fadeInSpline); // daw/main
+    clipFades.setFadeOutSpline(fades.fadeOutSpline); // daw/main
     clipFades.setFadeIn(fades.fadeIn);
     clipFades.setFadeOutType(fades.fadeOutType);
     clipFades.setFadeOut(fades.fadeOut);
@@ -1306,6 +1308,7 @@ private:
         ClipSide side = ClipSide::Left;
         double length = 0.0;
         FadeType type = FadeType::Linear;
+        FadeSpline spline; // daw/main
     };
 
     std::vector<Edge> m_edges;
@@ -1319,11 +1322,13 @@ ClipEdgeFades::ClipEdgeFades(WaveTrack& track, double t0, double t1)
         }
         auto& fades = ClipFades::Get(*clip);
         if (fades.fadeIn() > 0) {
-            m_edges.push_back({ clip->GetPlayStartTime(), ClipSide::Left, fades.fadeIn(), fades.fadeInType() });
+            m_edges.push_back({ clip->GetPlayStartTime(), ClipSide::Left, fades.fadeIn(), fades.fadeInType(),
+                                fades.fadeInSpline() }); // daw/main: spline
             fades.setFadeIn(0);
         }
         if (fades.fadeOut() > 0) {
-            m_edges.push_back({ clip->GetPlayEndTime(), ClipSide::Right, fades.fadeOut(), fades.fadeOutType() });
+            m_edges.push_back({ clip->GetPlayEndTime(), ClipSide::Right, fades.fadeOut(), fades.fadeOutType(),
+                                fades.fadeOutSpline() }); // daw/main: spline
             fades.setFadeOut(0);
         }
     }
@@ -1338,9 +1343,11 @@ void ClipEdgeFades::Restore(WaveTrack& track, const std::function<double(double)
             auto& fades = ClipFades::Get(*clip);
             if (edge.side == ClipSide::Left && clip->GetPlayStartTime() == t) {
                 fades.setFadeInType(edge.type);
+                fades.setFadeInSpline(edge.spline); // daw/main
                 fades.setFadeIn(edge.length);
             } else if (edge.side == ClipSide::Right && clip->GetPlayEndTime() == t) {
                 fades.setFadeOutType(edge.type);
+                fades.setFadeOutSpline(edge.spline); // daw/main
                 fades.setFadeOut(edge.length);
             }
         }
@@ -2495,6 +2502,8 @@ void WaveTrack::Join(double t0, double t1, const ProgressReporter& reportProgres
     outerFades.fadeOut = lastFades.fadeOut();
     outerFades.fadeInType = firstFades.fadeInType();
     outerFades.fadeOutType = lastFades.fadeOutType();
+    outerFades.fadeInSpline = firstFades.fadeInSpline(); // daw/main
+    outerFades.fadeOutSpline = lastFades.fadeOutSpline(); // daw/main
     for (const auto& clip : clipsToDelete) {
         RenderFades(*clip, clip == clipsToDelete.front(), clip == clipsToDelete.back());
     }

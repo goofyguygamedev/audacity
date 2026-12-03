@@ -5,6 +5,7 @@
 
 #include "ClipInterface.h"
 #include "au3-utility/Observer.h"
+#include "FadeSpline.h" // daw/main
 
 #include <atomic>
 
@@ -16,6 +17,7 @@ enum class FadeType {
     SquareRoot = 3,
     EqualPower = 4,
     SCurve = 5,
+    Custom = 6, // daw/main: shaped by a FadeSpline
 };
 
 //! Published whenever the fades of a clip change
@@ -37,6 +39,8 @@ public:
 
     //! `t` from 0 (silent end) to 1 (unfaded end)
     static double fadeGain(FadeType type, double t);
+    // daw/main: `spline` shapes `FadeType::Custom`
+    static double fadeGain(FadeType type, double t, const FadeSpline& spline);
 
     //! Everything that defines the fades of a clip, at some point in time
     struct Snapshot {
@@ -45,6 +49,8 @@ public:
         double fadeOut = 0.0;
         FadeType fadeInType = defaultFadeType;
         FadeType fadeOutType = defaultFadeType;
+        FadeSpline fadeInSpline;  // daw/main
+        FadeSpline fadeOutSpline; // daw/main
 
         //! The gain of the fades at `timeFromPlayStart`, in seconds from the clip's play start
         double gainAt(double timeFromPlayStart) const;
@@ -78,6 +84,12 @@ public:
 
     void setDraggingSide(ClipSide);
 
+    // daw/main: the curves of `FadeType::Custom` fades
+    FadeSpline fadeInSpline() const;
+    void setFadeInSpline(const FadeSpline&);
+    FadeSpline fadeOutSpline() const;
+    void setFadeOutSpline(const FadeSpline&);
+
     Snapshot snapshot() const;
 
     //! See `Snapshot::gainAt`
@@ -96,6 +108,16 @@ private:
     std::atomic<ClipSide> m_draggingSide = static_cast<ClipSide>(0);
     std::atomic<FadeType> m_fadeInType = defaultFadeType;
     std::atomic<FadeType> m_fadeOutType = defaultFadeType;
+
+    // daw/main: fixed size and atomic, read by the audio thread; a torn read while dragging is harmless
+    struct AtomicSpline {
+        std::atomic<int> count = 0;
+        std::array<std::atomic<float>, FadeSpline::maxPoints> y {};
+        FadeSpline load() const;
+        void store(const FadeSpline&);
+    };
+    AtomicSpline m_fadeInSpline;
+    AtomicSpline m_fadeOutSpline;
 
     Observer::Subscription mStretchChangedSubscription;
 };

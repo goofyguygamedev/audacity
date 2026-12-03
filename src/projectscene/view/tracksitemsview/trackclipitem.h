@@ -3,6 +3,8 @@
 */
 #pragma once
 
+#include <QVariantList>
+
 #include "framework/global/modularity/ioc.h"
 #include "projectscene/iprojectsceneconfiguration.h"
 #include "trackedit/dom/clip.h"
@@ -26,6 +28,10 @@ class TrackClipItem : public ViewTrackItem
     Q_PROPERTY(double fadeOutDuration READ fadeOutDuration NOTIFY fadesChanged FINAL)
     Q_PROPERTY(FadeTypes::Type fadeInType READ fadeInType NOTIFY fadesChanged FINAL)
     Q_PROPERTY(FadeTypes::Type fadeOutType READ fadeOutType NOTIFY fadesChanged FINAL)
+    // daw/main: custom fade curves and the loop-extend handle
+    Q_PROPERTY(QVariantList fadeInCurve READ fadeInCurve NOTIFY fadesChanged FINAL)
+    Q_PROPERTY(QVariantList fadeOutCurve READ fadeOutCurve NOTIFY fadesChanged FINAL)
+    Q_PROPERTY(double loopDuration READ loopDuration NOTIFY loopDurationChanged FINAL)
     // Q_PROPERTY(QObject * envelopeModel READ envelopeModel NOTIFY envelopeModelChanged)
 
 public:
@@ -45,6 +51,9 @@ public:
     double fadeOutDuration() const;
     FadeTypes::Type fadeInType() const;
     FadeTypes::Type fadeOutType() const;
+    QVariantList fadeInCurve() const { return m_fadeInCurve; } // daw/main
+    QVariantList fadeOutCurve() const { return m_fadeOutCurve; } // daw/main
+    double loopDuration() const { return m_loopDuration; } // daw/main
 
 signals:
     void groupIdChanged();
@@ -52,6 +61,7 @@ signals:
     void speedPercentageChanged();
     void contentChanged();
     void fadesChanged();
+    void loopDurationChanged(); // daw/main
 
 private:
     int m_groupId = -1;
@@ -61,5 +71,8 @@ private:
     double m_fadeOutDuration = 0.0;
     FadeTypes::Type m_fadeInType = toFadeTypesType(trackedit::defaultFadeType);
     FadeTypes::Type m_fadeOutType = toFadeTypesType(trackedit::defaultFadeType);
+    QVariantList m_fadeInCurve; // daw/main
+    QVariantList m_fadeOutCurve; // daw/main
+    double m_loopDuration = 0.0; // daw/main
 };
 }

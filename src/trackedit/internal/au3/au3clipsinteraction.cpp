@@ -55,6 +55,8 @@ static const std::string mixingDownToMonoLabel = muse::trc("trackedit", "Mixing 
         return ::FadeType::EqualPower;
     case au::trackedit::FadeType::SCurve:
         return ::FadeType::SCurve;
+    case au::trackedit::FadeType::Custom: // daw/main
+        return ::FadeType::Custom;
     case au::trackedit::FadeType::Linear:
     default:
         return ::FadeType::Linear;

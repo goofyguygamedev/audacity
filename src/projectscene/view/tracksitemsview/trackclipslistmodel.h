@@ -19,6 +19,7 @@
 #include "trackitemslistmodel.h"
 #include "trackclipitem.h"
 #include "trackedit/iclipfades.h"
+#include "trackedit/idawclipedits.h" // daw/main
 
 namespace au::projectscene {
 class TrackClipsListModel : public TrackItemsListModel
@@ -39,6 +40,7 @@ class TrackClipsListModel : public TrackItemsListModel
     muse::ContextInject<muse::workspace::IWorkspaceManager> workspacesManager{ this };
     muse::ContextInject<trackedit::ITracksViewRequestsService> tracksViewRequestsService { this };
     muse::ContextInject<trackedit::IClipFades> clipFades { this };
+    muse::ContextInject<trackedit::IDawClipEdits> dawClipEdits { this }; // daw/main
 
     friend class TrackClipsFadeEditTests;
 
@@ -70,6 +72,17 @@ public:
     Q_INVOKABLE void openClipFadeOutLengthEdit(const ClipKey& key);
     Q_INVOKABLE bool removeClipFadeIn(const ClipKey& key);
     Q_INVOKABLE bool removeClipFadeOut(const ClipKey& key);
+
+    // daw/main: curve-adjustable fades. A drag on the curve moves the control point nearest to where it started.
+    Q_INVOKABLE void startClipFadeCurveDrag(const ClipKey& key, ClipSides::Side side, double t);
+    Q_INVOKABLE bool dragClipFadeCurve(double gain, bool completed);
+    //! The mouse wheel: `delta` more (or fewer) evenly spaced control points, keeping the shape
+    Q_INVOKABLE bool changeClipFadeCurvePointCount(const ClipKey& key, ClipSides::Side side, int delta);
+
+    // daw/main: the loop-extend handle
+    //! The length the clip gets for a drag of its loop handle to `rawLength` seconds from its start
+    Q_INVOKABLE double loopExtendLength(const ClipKey& key, double rawLength) const;
+    Q_INVOKABLE bool extendClipLoop(const ClipKey& key, double length);
 
     Q_INVOKABLE void openClipPitchEdit(const ClipKey& key);
     Q_INVOKABLE void resetClipPitch(const ClipKey& key);
@@ -119,5 +132,15 @@ private:
     ClipStyles::Style m_clipStyle = ClipStyles::Style::COLORFUL;
     bool m_isStereo = false;
     trackedit::ClipKeyList m_clipsMovingWithSelection;
+
+    // daw/main
+    std::vector<double> currentFadeCurve(const trackedit::Clip& clip, trackedit::ClipSide side, int pointsIfPreset) const;
+    struct FadeCurveDrag {
+        trackedit::ClipKey key;
+        trackedit::ClipSide side = trackedit::ClipSide::Left;
+        std::vector<double> points;
+        int point = 0;
+    };
+    std::optional<FadeCurveDrag> m_fadeCurveDrag;
 };
 }

@@ -14,6 +14,10 @@ set( SOURCES
    AudioSegmentSampleView.h
    ClipFades.cpp
    ClipFades.h
+   # daw/main: custom fade curves and looped clips
+   ClipLoop.cpp
+   ClipLoop.h
+   FadeSpline.h
    ClipInterface.cpp
    ClipInterface.h
    ClipTimeAndPitchSource.cpp

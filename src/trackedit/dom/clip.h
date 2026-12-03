@@ -18,6 +18,7 @@ enum class FadeType {
     SquareRoot,
     EqualPower,
     SCurve,
+    Custom, // daw/main: shaped by `Clip::fadeInCurve` / `fadeOutCurve`
 };
 
 constexpr FadeType defaultFadeType = FadeType::SCurve;
@@ -49,6 +50,12 @@ struct Clip {
     double fadeOutDuration = 0.0;
     FadeType fadeInType = defaultFadeType;
     FadeType fadeOutType = defaultFadeType;
+
+    // daw/main: the control points of `FadeType::Custom` fades, evenly spaced from the silent end (gains in [0, 1])
+    std::vector<double> fadeInCurve;
+    std::vector<double> fadeOutCurve;
+    // daw/main: one loop of a clip extended by its loop handle, else the clip's whole length
+    double loopDuration = 0.0;
 
     inline bool isValid() const { return key.isValid(); }
 };

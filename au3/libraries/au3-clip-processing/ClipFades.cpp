@@ -7,6 +7,9 @@
 #include "au3-xml/XMLWriter.h"
 
 #include <algorithm>
+#include <cstdio>  // daw/main
+#include <cstdlib> // daw/main
+#include <string>  // daw/main
 #include <cmath>
 #include <numbers>
 #include <optional>
@@ -15,6 +18,9 @@ static constexpr auto FadeIn_attr = "fadeIn";
 static constexpr auto FadeOut_attr = "fadeOut";
 static constexpr auto FadeInType_attr = "fadeInType";
 static constexpr auto FadeOutType_attr = "fadeOutType";
+// daw/main: control points of custom fades, as space-separated gains
+static constexpr auto FadeInCurve_attr = "dawFadeInCurve";
+static constexpr auto FadeOutCurve_attr = "dawFadeOutCurve";
 
 namespace {
 //! 10^(floorDb * (1 - t) / 20) = exp(floorDb * ln(10) / 20 * (1 - t)), `exp` being cheaper than `pow`
@@ -24,13 +30,71 @@ const auto fadeFloor = std::pow(10, ClipFades::fadeLogRangeDb / 20);
 std::optional<FadeType> fadeTypeFromValue(int value)
 {
     for (const auto type : { FadeType::Linear, FadeType::Logarithmic, FadeType::Exponential,
-                             FadeType::SquareRoot, FadeType::EqualPower, FadeType::SCurve }) {
+                             FadeType::SquareRoot, FadeType::EqualPower, FadeType::SCurve,
+                             FadeType::Custom /* daw/main */ }) {
         if (value == static_cast<int>(type)) {
             return type;
         }
     }
     return std::nullopt;
 }
+
+// daw/main
+std::string splineToString(const FadeSpline& spline)
+{
+    std::string result;
+    char buffer[32];
+    for (int i = 0; i < spline.count; ++i) {
+        std::snprintf(buffer, sizeof(buffer), i == 0 ? "%.6g" : " %.6g", static_cast<double>(spline.y[i]));
+        result += buffer;
+    }
+    return result;
+}
+
+// daw/main
+std::optional<FadeSpline> splineFromString(std::string_view text)
+{
+    FadeSpline spline;
+    std::string str(text);
+    const char* p = str.c_str();
+    char* end = nullptr;
+    while (true) {
+        const double value = std::strtod(p, &end);
+        if (end == p) {
+            break;
+        }
+        if (spline.count == FadeSpline::maxPoints) {
+            return std::nullopt;
+        }
+        spline.y[spline.count++] = static_cast<float>(std::clamp(value, 0.0, 1.0));
+        p = end;
+    }
+    if (spline.count == 0) {
+        return std::nullopt;
+    }
+    return spline;
+}
+}
+
+// daw/main
+FadeSpline ClipFades::AtomicSpline::load() const
+{
+    FadeSpline spline;
+    spline.count = std::clamp(count.load(), 0, FadeSpline::maxPoints);
+    for (int i = 0; i < spline.count; ++i) {
+        spline.y[i] = y[i].load();
+    }
+    return spline;
+}
+
+// daw/main
+void ClipFades::AtomicSpline::store(const FadeSpline& spline)
+{
+    const int n = std::clamp(spline.count, 0, FadeSpline::maxPoints);
+    for (int i = 0; i < n; ++i) {
+        y[i] = spline.y[i];
+    }
+    count = n;
 }
 
 static const ClipInterface::ClipAttachments::RegisteredFactory keyClipFades{
@@ -61,6 +125,8 @@ std::unique_ptr<ClipInterfaceAttachment> ClipFades::Clone() const
     clone->m_draggingSide = m_draggingSide.load();
     clone->m_fadeInType = m_fadeInType.load();
     clone->m_fadeOutType = m_fadeOutType.load();
+    clone->m_fadeInSpline.store(m_fadeInSpline.load()); // daw/main
+    clone->m_fadeOutSpline.store(m_fadeOutSpline.load()); // daw/main
     return clone;
 }
 
@@ -88,6 +154,13 @@ void ClipFades::WriteXMLAttributes(XMLWriter& writer) const
     writer.WriteAttr(FadeOut_attr, fadeOut(), 8);
     writer.WriteAttr(FadeInType_attr, static_cast<int>(fadeInType()));
     writer.WriteAttr(FadeOutType_attr, static_cast<int>(fadeOutType()));
+    // daw/main
+    if (const auto in = fadeInSpline(); in.isValid()) {
+        writer.WriteAttr(FadeInCurve_attr, wxString(splineToString(in)));
+    }
+    if (const auto out = fadeOutSpline(); out.isValid()) {
+        writer.WriteAttr(FadeOutCurve_attr, wxString(splineToString(out)));
+    }
 }
 
 bool ClipFades::HandleXMLAttribute(const std::string_view& attr, const XMLAttributeValueView& valueView)
@@ -119,6 +192,16 @@ bool ClipFades::HandleXMLAttribute(const std::string_view& attr, const XMLAttrib
             return false;
         }
         (attr == FadeInType_attr ? m_fadeInType : m_fadeOutType) = *type;
+        Publish(ClipFadesChange {});
+        return true;
+    }
+    // daw/main
+    if (attr == FadeInCurve_attr || attr == FadeOutCurve_attr) {
+        const auto spline = splineFromString(valueView.ToString());
+        if (!spline) {
+            return false;
+        }
+        (attr == FadeInCurve_attr ? m_fadeInSpline : m_fadeOutSpline).store(*spline);
         Publish(ClipFadesChange {});
         return true;
     }
@@ -205,21 +288,31 @@ double ClipFades::fadeGain(FadeType type, double t)
     }
 }
 
+// daw/main
+double ClipFades::fadeGain(FadeType type, double t, const FadeSpline& spline)
+{
+    if (type == FadeType::Custom) {
+        return spline.evaluate(t);
+    }
+    return fadeGain(type, t);
+}
+
 double ClipFades::Snapshot::gainAt(double t) const
 {
     auto gain = 1.0;
     if (fadeIn > 0 && t < fadeIn) {
-        gain *= fadeGain(fadeInType, t / fadeIn);
+        gain *= fadeGain(fadeInType, t / fadeIn, fadeInSpline); // daw/main: spline
     }
     if (fadeOut > 0 && t > playDuration - fadeOut) {
-        gain *= fadeGain(fadeOutType, (playDuration - t) / fadeOut);
+        gain *= fadeGain(fadeOutType, (playDuration - t) / fadeOut, fadeOutSpline); // daw/main: spline
     }
     return gain;
 }
 
 ClipFades::Snapshot ClipFades::snapshot() const
 {
-    return { playDuration(), fadeIn(), fadeOut(), fadeInType(), fadeOutType() };
+    return { playDuration(), fadeIn(), fadeOut(), fadeInType(), fadeOutType(),
+             fadeInSpline(), fadeOutSpline() }; // daw/main: splines
 }
 
 double ClipFades::gainAt(double timeFromPlayStart) const
@@ -258,5 +351,37 @@ void ClipFades::setFadeOutType(FadeType type)
         return;
     }
     m_fadeOutType = type;
+    Publish(ClipFadesChange {});
+}
+
+// daw/main
+FadeSpline ClipFades::fadeInSpline() const
+{
+    return m_fadeInSpline.load();
+}
+
+// daw/main
+void ClipFades::setFadeInSpline(const FadeSpline& spline)
+{
+    if (spline == fadeInSpline()) {
+        return;
+    }
+    m_fadeInSpline.store(spline);
+    Publish(ClipFadesChange {});
+}
+
+// daw/main
+FadeSpline ClipFades::fadeOutSpline() const
+{
+    return m_fadeOutSpline.load();
+}
+
+// daw/main
+void ClipFades::setFadeOutSpline(const FadeSpline& spline)
+{
+    if (spline == fadeOutSpline()) {
+        return;
+    }
+    m_fadeOutSpline.store(spline);
     Publish(ClipFadesChange {});
 }

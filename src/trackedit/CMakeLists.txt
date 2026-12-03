@@ -90,6 +90,10 @@ set(MODULE_SRC
     ${CMAKE_CURRENT_LIST_DIR}/internal/au3/au3tracksinteraction.h
     ${CMAKE_CURRENT_LIST_DIR}/internal/au3/au3clipsinteraction.cpp
     ${CMAKE_CURRENT_LIST_DIR}/internal/au3/au3clipsinteraction.h
+    # daw/main: curve-adjustable fades and the loop-extend handle
+    ${CMAKE_CURRENT_LIST_DIR}/idawclipedits.h
+    ${CMAKE_CURRENT_LIST_DIR}/internal/au3/au3dawclipedits.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/internal/au3/au3dawclipedits.h
     ${CMAKE_CURRENT_LIST_DIR}/internal/au3/au3labelsinteraction.cpp
     ${CMAKE_CURRENT_LIST_DIR}/internal/au3/au3labelsinteraction.h
 

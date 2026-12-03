@@ -26,11 +26,23 @@ void TrackClipItem::setClip(const trackedit::Clip& clip)
     m_fadeOutDuration = clip.fadeOutDuration;
     m_fadeInType = toFadeTypesType(clip.fadeInType);
     m_fadeOutType = toFadeTypesType(clip.fadeOutType);
+    // daw/main
+    const auto toList = [](const std::vector<double>& points) {
+        QVariantList list;
+        for (const double p : points) {
+            list << p;
+        }
+        return list;
+    };
+    m_fadeInCurve = toList(clip.fadeInCurve);
+    m_fadeOutCurve = toList(clip.fadeOutCurve);
+    m_loopDuration = clip.loopDuration;
 
     emit titleChanged();
     emit pitchChanged();
     emit speedPercentageChanged();
     emit fadesChanged();
+    emit loopDurationChanged(); // daw/main
     emit colorChanged();
     emit groupIdChanged();
     emit contentChanged();

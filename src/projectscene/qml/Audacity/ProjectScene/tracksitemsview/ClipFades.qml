@@ -16,6 +16,9 @@ Item {
     property real clipWidth: width
     required property int fadeInType
     required property int fadeOutType
+    // daw/main: control points of custom fades
+    property var fadeInCurve: []
+    property var fadeOutCurve: []
 
     property bool clipSelected: false
     property bool clipHovered: false
@@ -34,6 +37,10 @@ Item {
     signal fadeOutLengthEditRequested
     signal fadeInRemoveRequested
     signal fadeOutRemoveRequested
+    // daw/main: curve-adjustable fades
+    signal fadeCurveDragStarted(int side, real t)
+    signal fadeCurveDragged(real gain, bool completed)
+    signal fadeCurvePointCountChangeRequested(int side, int delta)
 
     // mouse position event is not propagated on overlapping mouse areas
     // so we are handling it manually
@@ -82,6 +89,11 @@ Item {
         lineX: prv.fadeInLineCenter
         fadeType: root.fadeInType
         drawingTop: root.drawingTop
+        curvePoints: root.fadeInCurve // daw/main
+        showCurvePoints: root.clipHovered || root.clipSelected // daw/main
+        onCurveDragStarted: t => root.fadeCurveDragStarted(ClipSide.Left, t) // daw/main
+        onCurveDragged: (gain, completed) => root.fadeCurveDragged(gain, completed) // daw/main
+        onCurvePointCountChangeRequested: delta => root.fadeCurvePointCountChangeRequested(ClipSide.Left, delta) // daw/main
 
         handleX: prv.handleX(prv.fadeInLineCenter - prv.collisionPush)
         handleY: root.handlesY
@@ -120,6 +132,11 @@ Item {
         lineX: prv.fadeOutLineCenter
         fadeType: root.fadeOutType
         drawingTop: root.drawingTop
+        curvePoints: root.fadeOutCurve // daw/main
+        showCurvePoints: root.clipHovered || root.clipSelected // daw/main
+        onCurveDragStarted: t => root.fadeCurveDragStarted(ClipSide.Right, t) // daw/main
+        onCurveDragged: (gain, completed) => root.fadeCurveDragged(gain, completed) // daw/main
+        onCurvePointCountChangeRequested: delta => root.fadeCurvePointCountChangeRequested(ClipSide.Right, delta) // daw/main
 
         handleX: prv.handleX(prv.fadeOutLineCenter + prv.collisionPush)
         handleY: root.handlesY

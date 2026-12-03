@@ -73,6 +73,14 @@ Rectangle {
     required property int fadeInType
     required property int fadeOutType
 
+    // daw/main: curve-adjustable fades and the loop-extend handle
+    property var fadeInCurve: []
+    property var fadeOutCurve: []
+    //! One loop of the clip, in seconds
+    property real loopDuration: 0
+    //! function(rawLength) -> length: how long the clip gets for a drag of the loop handle
+    property var loopLengthFor: null
+
     property real distanceToLeftNeighbor: -1
     property real distanceToRightNeighbor: -1
 
@@ -104,6 +112,12 @@ Rectangle {
     signal fadeOutLengthEditRequested
     signal fadeInRemoveRequested
     signal fadeOutRemoveRequested
+
+    // daw/main
+    signal fadeCurveDragStarted(int side, real t)
+    signal fadeCurveDragged(real gain, bool completed)
+    signal fadeCurvePointCountChangeRequested(int side, int delta)
+    signal loopExtendRequested(real length)
 
     signal requestSelected
     signal requestSelectionReset
@@ -910,6 +924,27 @@ Rectangle {
                         Qt.callLater(menuBtn.clicked, mouse)
                     }
                 }
+
+                // daw/main: drag right to repeat the clip
+                ClipLoopHandle {
+                    id: loopHandle
+
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: root.enableCursorInteraction && header.width > (80 + menuBtn.implicitWidth)
+                    target: root
+                    color: ui.blendColors(ui.theme.extra["black_color"] || "#000000", root.clipColor, 0.35)
+
+                    onDragStarted: function (x) {
+                        loopDrag.start(x)
+                    }
+                    onDragMoved: function (x) {
+                        loopDrag.move(x)
+                    }
+                    onDragFinished: function (x) {
+                        loopDrag.finish(x)
+                    }
+                    onDragCanceled: loopDrag.cancel()
+                }
             }
         }
 
@@ -1211,6 +1246,109 @@ Rectangle {
         }
     }
 
+    // daw/main: the loop drag, and its preview: one box over the whole repeated length, with where each repeat starts
+    QtObject {
+        id: loopDrag
+
+        property bool active: false
+        property real grabOffset: 0
+        property real length: 0
+
+        readonly property real zoom: root.context ? root.context.zoom : 1
+        //! Seconds from the clip's start to this item's left edge (the item may only span the visible part of the clip)
+        readonly property real itemOffset: waveView.itemStartTime - waveView.startTime
+        readonly property real unit: root.loopDuration > 0 ? root.loopDuration : (waveView.endTime - waveView.startTime)
+
+        function rawLength(x) {
+            return itemOffset + (x + grabOffset) / zoom
+        }
+
+        function lengthFor(x) {
+            const raw = rawLength(x)
+            return root.loopLengthFor ? root.loopLengthFor(raw) : raw
+        }
+
+        function start(x) {
+            const clipEndX = (waveView.endTime - waveView.itemStartTime) * zoom
+            grabOffset = clipEndX - x
+            length = waveView.endTime - waveView.startTime
+            active = true
+        }
+
+        function move(x) {
+            if (active) {
+                length = lengthFor(x)
+            }
+        }
+
+        function finish(x) {
+            if (!active) {
+                return
+            }
+            length = lengthFor(x)
+            active = false
+            if (Math.abs(length - (waveView.endTime - waveView.startTime)) > 1e-6) {
+                root.loopExtendRequested(length)
+            }
+        }
+
+        function cancel() {
+            active = false
+        }
+    }
+
+    Item {
+        id: loopPreview
+
+        visible: loopDrag.active
+        z: 10
+        x: -loopDrag.itemOffset * loopDrag.zoom
+        y: 0
+        width: loopDrag.length * loopDrag.zoom
+        height: root.height
+
+        Rectangle {
+            anchors.fill: parent
+            color: Qt.rgba(root.clipColor.r, root.clipColor.g, root.clipColor.b, 0.25)
+            border.width: 2
+            border.color: ui.theme.extra["white_color"] || "white"
+            radius: root.radius
+        }
+
+        Repeater {
+            model: loopPreview.visible && loopDrag.unit > 0 ? Math.min(256, Math.max(0, Math.ceil(loopDrag.length / loopDrag.unit - 1e-9) - 1)) : 0
+
+            Rectangle {
+                x: (index + 1) * loopDrag.unit * loopDrag.zoom
+                width: 1
+                height: loopPreview.height
+                color: ui.theme.extra["white_color"] || "white"
+                opacity: 0.7
+            }
+        }
+    }
+
+    // daw/main: where each repeat of an extended clip starts
+    Repeater {
+        model: {
+            const duration = waveView.endTime - waveView.startTime
+            if (loopDrag.active || !(root.loopDuration > 0) || root.loopDuration >= duration - 1e-6) {
+                return 0
+            }
+            return Math.min(256, Math.ceil(duration / root.loopDuration - 1e-6) - 1)
+        }
+
+        Rectangle {
+            x: ((index + 1) * root.loopDuration - loopDrag.itemOffset) * loopDrag.zoom
+            y: header.visible ? header.height : 0
+            width: 1
+            height: root.height - y
+            visible: x >= 0 && x <= root.width
+            color: "black"
+            opacity: 0.3
+        }
+    }
+
     ClipFades {
         id: fades
 
@@ -1232,6 +1370,12 @@ Rectangle {
         fadeOutWidth: root.fadeOutDuration * root.context.zoom
         fadeInType: root.fadeInType
         fadeOutType: root.fadeOutType
+        // daw/main: curve-adjustable fades
+        fadeInCurve: root.fadeInCurve
+        fadeOutCurve: root.fadeOutCurve
+        onFadeCurveDragStarted: (side, t) => root.fadeCurveDragStarted(side, t)
+        onFadeCurveDragged: (gain, completed) => root.fadeCurveDragged(gain, completed)
+        onFadeCurvePointCountChangeRequested: (side, delta) => root.fadeCurvePointCountChangeRequested(side, delta)
 
         onFadeEditStarted: function (side) {
             root.fadeEditStarted(side)

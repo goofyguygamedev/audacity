@@ -34,6 +34,8 @@ const QColor highlightColor = Qt::white;
         return ::FadeType::SCurve;
     case FadeTypes::Type::EXPONENTIAL:
         return ::FadeType::Exponential;
+    case FadeTypes::Type::CUSTOM: // daw/main
+        return ::FadeType::Custom;
     case FadeTypes::Type::LINEAR:
     default:
         return ::FadeType::Linear;
@@ -64,6 +66,28 @@ void ClipFadeCurveItem::setFadeType(FadeTypes::Type type) { set(m_fadeType, type
 void ClipFadeCurveItem::setLineX(qreal x) { set(m_lineX, x); }
 void ClipFadeCurveItem::setDrawingTop(qreal top) { set(m_drawingTop, top); }
 void ClipFadeCurveItem::setHighlighted(bool highlighted) { set(m_highlighted, highlighted); }
+// daw/main
+void ClipFadeCurveItem::setCurvePoints(const QVariantList& points) { set(m_curvePoints, points); }
+void ClipFadeCurveItem::setShowPoints(bool show) { set(m_showPoints, show); }
+
+// daw/main
+namespace {
+FadeSpline toSpline(const QVariantList& points)
+{
+    FadeSpline spline;
+    spline.count = std::min<int>(points.size(), FadeSpline::maxPoints);
+    for (int i = 0; i < spline.count; ++i) {
+        spline.y[i] = static_cast<float>(std::clamp(points[i].toDouble(), 0.0, 1.0));
+    }
+    return spline;
+}
+}
+
+// daw/main
+double ClipFadeCurveItem::gainAt(double t) const
+{
+    return ClipFades::fadeGain(au3FadeType(m_fadeType), t, toSpline(m_curvePoints));
+}
 
 void ClipFadeCurveItem::paint(QPainter* painter)
 {
@@ -77,6 +101,38 @@ void ClipFadeCurveItem::paint(QPainter* painter)
         drawBoundaryLine(*painter);
     }
     drawCurve(*painter);
+    drawPoints(*painter); // daw/main
+}
+
+// daw/main: the control points of a custom fade, as dots on its curve
+void ClipFadeCurveItem::drawPoints(QPainter& painter) const
+{
+    if (!m_showPoints || m_fadeWidth <= 0) {
+        return;
+    }
+    FadeSpline spline = toSpline(m_curvePoints);
+    if (m_fadeType != FadeTypes::Type::CUSTOM || !spline.isValid()) {
+        // A preset fade shows the one point it becomes when dragged or scrolled over
+        const ::FadeType type = au3FadeType(m_fadeType);
+        spline = FadeSpline::sampled([type](double t) { return ClipFades::fadeGain(type, t, FadeSpline {}); }, 1);
+    }
+    // Too crowded to show
+    if (m_fadeWidth / (spline.count + 1) < 6) {
+        return;
+    }
+    constexpr qreal radius = 3.0;
+    painter.setPen(QPen(lineColor, 1));
+    painter.setBrush(highlightColor);
+    for (int i = 0; i < spline.count; ++i) {
+        const double t = FadeSpline::pointX(i, spline.count);
+        const qreal position = m_isFadeIn ? t : 1 - t;
+        const qreal x = m_fadeX + position * m_fadeWidth;
+        if (x < -radius || x > width() + radius) {
+            continue;
+        }
+        const qreal y = height() * (1 - spline.y[i]);
+        painter.drawEllipse(QPointF(x, y), radius, radius);
+    }
 }
 
 void ClipFadeCurveItem::drawBoundaryLine(QPainter& painter) const
@@ -114,6 +170,7 @@ void ClipFadeCurveItem::drawCurve(QPainter& painter) const
     }
 
     const auto au3Type = au3FadeType(m_fadeType);
+    const FadeSpline spline = toSpline(m_curvePoints); // daw/main
     const int segmentCount = std::max(1, static_cast<int>(std::ceil(visibleWidth)));
 
     QPolygonF line;
@@ -122,7 +179,7 @@ void ClipFadeCurveItem::drawCurve(QPainter& painter) const
         const qreal x = visibleLeft + i * visibleWidth / segmentCount;
         const qreal position = (x - m_fadeX) / m_fadeWidth;
         // From the silent end of the fade
-        const qreal gain = ClipFades::fadeGain(au3Type, m_isFadeIn ? position : 1 - position);
+        const qreal gain = ClipFades::fadeGain(au3Type, m_isFadeIn ? position : 1 - position, spline); // daw/main: spline
         line << QPointF(x, height() * (1 - gain));
     }
 

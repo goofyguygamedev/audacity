@@ -411,6 +411,13 @@ TrackItemsContainer {
                                 fadeOutDuration: itemData.fadeOutDuration
                                 fadeInType: itemData.fadeInType
                                 fadeOutType: itemData.fadeOutType
+                                // daw/main: curve-adjustable fades and the loop-extend handle
+                                fadeInCurve: itemData.fadeInCurve
+                                fadeOutCurve: itemData.fadeOutCurve
+                                loopDuration: itemData.loopDuration
+                                loopLengthFor: function (rawLength) {
+                                    return clipsModel.loopExtendLength(itemData.key, rawLength)
+                                }
 
                                 currentClipStyle: clipsModel.clipStyle
                                 headerHeight: root.headerHeight
@@ -636,6 +643,23 @@ TrackItemsContainer {
 
                                 onFadeInTypeChangeRequested: function (type) {
                                     clipsModel.changeClipFadeInType(itemData.key, type)
+                                }
+
+                                // daw/main: curve-adjustable fades and the loop-extend handle
+                                onFadeCurveDragStarted: function (side, t) {
+                                    clipsModel.startClipFadeCurveDrag(itemData.key, side, t)
+                                }
+
+                                onFadeCurveDragged: function (gain, completed) {
+                                    clipsModel.dragClipFadeCurve(gain, completed)
+                                }
+
+                                onFadeCurvePointCountChangeRequested: function (side, delta) {
+                                    clipsModel.changeClipFadeCurvePointCount(itemData.key, side, delta)
+                                }
+
+                                onLoopExtendRequested: function (length) {
+                                    clipsModel.extendClipLoop(itemData.key, length)
                                 }
 
                                 onFadeOutTypeChangeRequested: function (type) {
