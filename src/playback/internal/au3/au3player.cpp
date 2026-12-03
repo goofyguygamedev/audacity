@@ -10,9 +10,13 @@
 #include "au3-time-frequency-selection/SelectedRegion.h"
 #include "au3-track/Track.h"
 #include "au3-wave-track/WaveTrack.h"
+#include "au3-note-track/NoteTrack.h" // daw/main
+#include "au3-note-track/NoteTrackSynth.h" // daw/main
+#include "au3-note-track/MidiTrackSound.h" // daw/main
 #include "au3-clip-processing/PlayableSequenceFactory.h"
 #include "au3-audio-devices/AudioIOBase.h"
 #include "au3-audio-io/ProjectAudioIO.h"
+#include "au3-audio-io/AudioIO.h"
 #include "au3-time-frequency-selection/ViewInfo.h"
 #include "au3-project-rate/ProjectRate.h"
 
@@ -71,8 +75,16 @@ Au3Player::Au3Player(const muse::modularity::ContextPtr& ctx)
 
             oldTempo = ts.tempo;
             m_loopRegionChanged.notify();
+            updateMetronome(); // daw/main
         });
+        updateMetronome(); // daw/main: pick up the new project's time signature
     });
+
+    // daw/main: metronome
+    playbackConfiguration()->metronomeEnabledChanged().onNotify(this, [this]() {
+        updateMetronome();
+    });
+    updateMetronome();
 
     m_timer.setInterval(16);
     m_timer.setTimerType(Qt::PreciseTimer);
@@ -142,7 +154,8 @@ void Au3Player::play(std::optional<muse::secs_t> startTime)
     if (nonWaveToo) {
         hasaudio = !tracks.Any<PlayableTrack>().empty();
     } else {
-        hasaudio = !tracks.Any<Au3WaveTrack>().empty();
+        // daw/main: MIDI tracks play through the synth, so a MIDI-only project can play too
+        hasaudio = !tracks.Any<Au3WaveTrack>().empty() || !tracks.Any<const NoteTrack>().empty();
     }
 
     double latestEnd = tracks.GetEndTime();
@@ -253,6 +266,10 @@ muse::Ret Au3Player::doPlayTracks(TrackList& trackList, double startTime, double
     engineOptions.isDefaultPolicy = options.isDefaultPolicy;
     engineOptions.sampleRate = ProjectRate::Get(project).GetRate();
     engineOptions.streamStartTime = options.streamStartTime;
+
+    // daw/main: metronome. Push fresh state on every start: earlier pushes can happen before a
+    // project is ready and leave the engine with tempo 0, which renders no clicks.
+    updateMetronome();
 
     int token = audioEngine()->startTransport(seqs, startTime, endTime, mixerEndTime, project, engineOptions);
     bool success = token > 0;
@@ -636,5 +653,46 @@ TransportSequences Au3Player::makeTransportTracks(Au3TrackList& trackList, bool 
                 PlayableSequenceFactory::Create(*pTrack, pTrack->GetClipInterfaces()));
         }
     }
+
+    // daw/main: MIDI tracks, rendered by FluidSynth with the track's SoundFont (NoteTrackSynth.h)
+    if (midiLibrary()) {
+        const double rate = ProjectRate::Get(projectRef()).GetRate();
+        const auto range = trackList.Any<const NoteTrack>()
+                           + (selectedOnly ? &Au3Track::IsSelected : &Au3Track::Any);
+        for (const NoteTrack* pTrack : range) {
+            const std::string soundFont = midiLibrary()->resolveSoundFont(MidiTrackSound::Get(*pTrack).soundFont);
+            if (auto seq = NoteTrackSynthSequence::Create(*pTrack, soundFont, rate)) {
+                result.playbackSequences.push_back(std::move(seq));
+            } else if (!soundFont.empty()) {
+                LOGW() << "MIDI track " << pTrack->GetId() << " is silent: no notes, or SoundFont not loadable: " << soundFont;
+            }
+        }
+    }
     return result;
+}
+
+// daw/main: metronome. The click itself is generated in AudioIO (au3-audio-io/Metronome.h).
+void Au3Player::updateMetronome()
+{
+    AudioIO* audioIO = AudioIO::Get();
+    if (!audioIO) {
+        return;
+    }
+    double tempo = 0.0;
+    int upper = 0;
+    int lower = 0;
+    if (auto project = globalContext()->currentTrackeditProject()) {
+        const trackedit::TimeSignature ts = project->timeSignature();
+        tempo = ts.tempo;
+        upper = ts.upper;
+        lower = ts.lower;
+    }
+    // Never hand the engine an unusable signature: it would silently render nothing
+    if (!(tempo > 0.0) || upper <= 0 || lower <= 0) {
+        tempo = 120.0;
+        upper = 4;
+        lower = 4;
+    }
+    constexpr float clickGain = 0.5f; // phase 4: make this a preference
+    audioIO->SetMetronome(playbackConfiguration()->metronomeEnabled(), tempo, upper, lower, clickGain);
 }

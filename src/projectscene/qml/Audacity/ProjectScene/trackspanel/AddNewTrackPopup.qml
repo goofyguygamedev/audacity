@@ -56,6 +56,28 @@ StyledPopupView {
                     icon: IconCode.LOOP_IN,
                     text: qsTrc("projectscene", "Label"),
                     enabled: true
+                },
+                // daw/main: tracks that record from a source, armed when created
+                {
+                    type: TrackType.MICROPHONE,
+                    icon: IconCode.MICROPHONE,
+                    //: Add-track option: a track that records from a microphone
+                    text: qsTrc("projectscene", "Microphone"),
+                    enabled: true
+                },
+                {
+                    type: TrackType.DESKTOP_AUDIO,
+                    icon: IconCode.AUDIO,
+                    //: Add-track option: a track that records what the computer is playing
+                    text: qsTrc("projectscene", "Desktop audio"),
+                    enabled: true
+                },
+                {
+                    type: TrackType.MIDI,
+                    icon: IconCode.MUSIC_NOTES,
+                    //: Add-track option: a track that holds MIDI notes from a keyboard or controller
+                    text: qsTrc("projectscene", "MIDI"),
+                    enabled: true
                 }
             ]
 

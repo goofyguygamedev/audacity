@@ -59,6 +59,7 @@
 
 #include "internal/au3/au3tracksinteraction.h"
 #include "internal/au3/au3clipsinteraction.h"
+#include "internal/au3/au3dawclipedits.h" // daw/main
 #include "internal/au3/au3labelsinteraction.h"
 
 using namespace au::trackedit;
@@ -133,6 +134,7 @@ void TrackeditModule::onInit(const muse::IApplication::RunMode&)
     m_configuration->init();
 
     TimeSignatureRestorer::reg();
+    MusicalKeyRestorer::reg(); // daw/main
 }
 
 IContextSetup* TrackeditModule::newContext(const muse::modularity::ContextPtr& ctx) const
@@ -165,6 +167,7 @@ void TrackeditContext::registerExports()
 
     ioc()->registerExport<ITracksInteraction>(mname, new Au3TracksInteraction(iocContext()));
     ioc()->registerExport<IClipsInteraction>(mname, new Au3ClipsInteraction(iocContext()));
+    ioc()->registerExport<IDawClipEdits>(mname, new Au3DawClipEdits(iocContext())); // daw/main
     ioc()->registerExport<ILabelsInteraction>(mname, new Au3LabelsInteraction(iocContext()));
 }
 

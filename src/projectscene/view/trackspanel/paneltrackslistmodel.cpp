@@ -4,6 +4,10 @@
 
 #include "paneltrackslistmodel.h"
 
+#include "record/recordcommands.h" // daw/main
+#include "miditrack/miditrackcommands.h" // daw/main
+#include "view/trackspanel/miditrackitem.h" // daw/main
+
 #include "global/async/async.h"
 #include "global/containers.h"
 
@@ -140,6 +144,12 @@ void PanelTracksListModel::addTrack(TrackTypes::Type type)
         commandDispatcher()->dispatch(TRACKEDIT_NEW_STEREO_TRACK_COMMAND);
     } else if (type == TrackTypes::Type::LABEL) {
         commandDispatcher()->dispatch(TRACKEDIT_NEW_LABEL_TRACK_COMMAND);
+    } else if (type == TrackTypes::Type::MICROPHONE) { // daw/main
+        commandDispatcher()->dispatch(record::RECORD_NEW_MICROPHONE_TRACK_COMMAND);
+    } else if (type == TrackTypes::Type::DESKTOP_AUDIO) { // daw/main
+        commandDispatcher()->dispatch(record::RECORD_NEW_DESKTOP_TRACK_COMMAND);
+    } else if (type == TrackTypes::Type::MIDI) { // daw/main
+        commandDispatcher()->dispatch(miditrack::MIDITRACK_NEW_MIDI_TRACK_COMMAND);
     }
 }
 
@@ -577,6 +587,9 @@ TrackItem* PanelTracksListModel::buildTrackItem(const Track& track)
         break;
     case trackedit::TrackType::Label:
         item = new LabelTrackItem(this);
+        break;
+    case trackedit::TrackType::Midi: // daw/main
+        item = new MidiTrackItem(this);
         break;
     default:
         break;

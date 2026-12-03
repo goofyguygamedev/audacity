@@ -77,6 +77,8 @@ set(MODULE_SRC
 
     ${CMAKE_CURRENT_LIST_DIR}/view/toolbars/playbacktoolbartimesignatureitem.cpp
     ${CMAKE_CURRENT_LIST_DIR}/view/toolbars/playbacktoolbartimesignatureitem.h
+    ${CMAKE_CURRENT_LIST_DIR}/view/toolbars/playbacktoolbarkeyitem.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/view/toolbars/playbacktoolbarkeyitem.h
 
     ${CMAKE_CURRENT_LIST_DIR}/view/toolbars/playbacktoolbarbpmitem.cpp
     ${CMAKE_CURRENT_LIST_DIR}/view/toolbars/playbacktoolbarbpmitem.h
@@ -88,6 +90,7 @@ set(MODULE_LINK
         au3-audio-io
         au3-project-rate
         au3-clip-processing
+        au3-note-track # daw/main: MIDI track playback
         au3-time-frequency-selection
         au3-track
         au3-utility

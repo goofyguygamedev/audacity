@@ -3,7 +3,9 @@
 #include <algorithm>
 
 #include "au3-label-track/LabelTrack.h"
+#include "au3-note-track/NoteTrack.h" // daw/main
 #include "au3-clip-processing/ClipFades.h"
+#include "au3-clip-processing/ClipLoop.h" // daw/main
 #include "au3-time-track/TimeTrack.h"
 #include "au3-track/Track.h"
 #include "au3-wave-track/WaveClip.h"
@@ -22,6 +24,11 @@ au::trackedit::TrackType trackType(const Au3Track* track)
 {
     if (dynamic_cast<const LabelTrack*>(track)) {
         return au::trackedit::TrackType::Label;
+    }
+
+    // daw/main: MIDI tracks (a NoteTrack has one channel, so test it before the channel count)
+    if (dynamic_cast<const NoteTrack*>(track)) {
+        return au::trackedit::TrackType::Midi;
     }
 
     if (dynamic_cast<const TimeTrack*>(track)) {
@@ -103,6 +110,8 @@ constexpr au::trackedit::FadeType fadeType(::FadeType type)
         return au::trackedit::FadeType::EqualPower;
     case ::FadeType::SCurve:
         return au::trackedit::FadeType::SCurve;
+    case ::FadeType::Custom: // daw/main
+        return au::trackedit::FadeType::Custom;
     case ::FadeType::Linear:
     default:
         return au::trackedit::FadeType::Linear;
@@ -140,6 +149,13 @@ au::trackedit::Clip DomConverter::clip(const Au3WaveTrack* waveTrack, const Au3W
     clip.fadeOutDuration = fades.fadeOut();
     clip.fadeInType = fadeType(fades.fadeInType());
     clip.fadeOutType = fadeType(fades.fadeOutType());
+    // daw/main: custom fade curves and loop length
+    const auto curve = [](const FadeSpline& spline) {
+        return std::vector<double>(spline.y.begin(), spline.y.begin() + std::max(0, spline.count));
+    };
+    clip.fadeInCurve = curve(fades.fadeInSpline());
+    clip.fadeOutCurve = curve(fades.fadeOutSpline());
+    clip.loopDuration = ClipLoop::Get(*au3clip).loopDuration();
 
     return clip;
 }

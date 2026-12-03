@@ -33,6 +33,8 @@ ListItemBlank {
     property int extraControlsNavigationEnd: 0
 
     property alias rightSideContainerComponent: rightSideContainer.sourceComponent
+    property int rightSideContainerWidth: 24 // daw/main: MIDI tracks put a piano keyboard there
+    property alias titleExtraComponent: titleExtraControls.sourceComponent // daw/main: controls after the title
 
     property alias bottomSeparatorHeight: bottomSeparator.height
 
@@ -197,6 +199,12 @@ ListItemBlank {
                     }
                 }
 
+                // daw/main
+                Loader {
+                    id: titleExtraControls
+                    visible: item !== null
+                }
+
                 Loader {
                     id: headerTrailingControls
                     visible: root.collapsed && item !== null
@@ -245,7 +253,7 @@ ListItemBlank {
             anchors.bottom: parent.bottom
             anchors.bottomMargin: 6
 
-            width: 24
+            width: root.rightSideContainerWidth
         }
     }
 

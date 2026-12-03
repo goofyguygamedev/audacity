@@ -179,6 +179,14 @@ Alg_seq& NoteTrack::GetSeq() const
     return *mSeq;
 }
 
+// daw/main: same settings (name, velocity, channel mask...) and no notes
+Track::Holder NoteTrack::TrackEmptyCopy() const
+{
+    auto result = std::make_shared<NoteTrack>();
+    result->Init(*this);
+    return result;
+}
+
 Track::Holder NoteTrack::Clone(bool) const
 {
     auto duplicate = std::make_shared<NoteTrack>();
@@ -319,7 +327,7 @@ void NoteTrack::PrintSequence()
     fclose(debugOutput);
 }
 
-Track::Holder NoteTrack::Cut(double t0, double t1)
+Track::Holder NoteTrack::Cut(double t0, double t1, bool /*moveClips: daw/main*/)
 {
     if (t1 < t0) {
         THROW_INCONSISTENCY_EXCEPTION;
@@ -399,7 +407,7 @@ bool NoteTrack::Trim(double t0, double t1)
     return true;
 }
 
-void NoteTrack::Clear(double t0, double t1)
+void NoteTrack::Clear(double t0, double t1, bool /*moveClips: daw/main*/)
 {
     if (t1 < t0) {
         THROW_INCONSISTENCY_EXCEPTION;
@@ -432,7 +440,7 @@ void NoteTrack::Clear(double t0, double t1)
     }
 }
 
-void NoteTrack::Paste(double t, const Track& src)
+void NoteTrack::Paste(double t, const Track& src, bool /*moveClips: daw/main*/)
 {
     // Paste inserts src at time t. If src has a positive offset,
     // the offset is treated as silence which is also inserted. If

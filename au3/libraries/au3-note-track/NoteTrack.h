@@ -90,6 +90,7 @@ public:
 
 private:
     Track::Holder Clone(bool backup) const override;
+    Track::Holder TrackEmptyCopy() const override; // daw/main: required by AU4's Track
 
 public:
     void MoveTo(double origin) override { mOrigin = origin; }
@@ -107,12 +108,13 @@ public:
     bool ExportAllegro(const wxString& f) const;
 
     // High-level editing
-    Track::Holder Cut(double t0, double t1) override;
+    // daw/main: AU4 added moveClips to these Track overrides; note tracks have no clips to move
+    Track::Holder Cut(double t0, double t1, bool moveClips = false) override;
     Track::Holder Copy(double t0, double t1, bool forClipboard = true)
     const override;
     bool Trim(double t0, double t1) /* not override */;
-    void Clear(double t0, double t1) override;
-    void Paste(double t, const Track& src) override;
+    void Clear(double t0, double t1, bool moveClips = false) override;
+    void Paste(double t, const Track& src, bool moveClips = false) override;
     void
     Silence(double t0, double t1, ProgressReporter reportProgress = {}) override;
     void InsertSilence(double t, double len) override;

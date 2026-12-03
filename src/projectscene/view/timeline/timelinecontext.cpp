@@ -830,6 +830,12 @@ double TimelineContext::singleStepToTime(double position, Direction direction, c
     return result;
 }
 
+bool TimelineContext::isSnapEnabled() const
+{
+    const auto vs = viewState();
+    return vs && vs->isSnapEnabled();
+}
+
 double TimelineContext::applySnapToTime(double time) const
 {
     auto viewState = this->viewState();

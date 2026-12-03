@@ -17,7 +17,8 @@ enum class TrackType {
     Undefined,
     Mono,
     Stereo,
-    Label
+    Label,
+    Midi // daw/main: an au3 NoteTrack (miditrack module)
 };
 
 enum class TrackFormat : int {

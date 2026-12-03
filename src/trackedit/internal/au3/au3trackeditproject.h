@@ -60,6 +60,12 @@ public:
     void setTimeSignature(const TimeSignature& timeSignature, bool noStretch) override;
     muse::async::Channel<TimeSignature> timeSignatureChanged() const override;
 
+    MusicalKey musicalKey() const override;
+    void setMusicalKey(const MusicalKey& key) override;
+    muse::async::Channel<MusicalKey> musicalKeyChanged() const override;
+    muse::async::Channel<MusicalKey, MusicalKey> musicalKeyEdited() const override; // daw/main
+    muse::async::Channel<double, double, bool> tempoEdited() const override; // daw/main
+
     muse::async::Channel<std::vector<au::trackedit::Track> > tracksChanged() const override;
     muse::async::Channel<Track> trackAdded() const override;
     muse::async::Channel<Track> trackChanged() const override;
@@ -92,6 +98,9 @@ private:
     mutable std::map<TrackId, muse::async::ChangedNotifier<Clip> > m_clipsChanged;
     mutable std::map<TrackId, muse::async::ChangedNotifier<Label> > m_labelsChanged;
     mutable muse::async::Channel<au::trackedit::TimeSignature> m_timeSignatureChanged;
+    mutable muse::async::Channel<au::trackedit::MusicalKey> m_musicalKeyChanged; // daw/main
+    muse::async::Channel<MusicalKey, MusicalKey> m_musicalKeyEdited; // daw/main
+    muse::async::Channel<double, double, bool> m_tempoEdited; // daw/main
 
     mutable muse::async::Channel<trackedit::TrackList> m_tracksChanged;
     mutable muse::async::Channel<trackedit::Track> m_trackAdded;
@@ -121,4 +130,15 @@ struct TimeSignatureRestorer final : UndoStateExtension
     double mTempo;
     int mUpper;
     int mLower;
+};
+
+// daw/main: brings the musical key back on undo/redo
+struct MusicalKeyRestorer final : UndoStateExtension
+{
+    explicit MusicalKeyRestorer(AudacityProject& project);
+    void RestoreUndoRedoState(AudacityProject& project) override;
+    static void reg();
+
+    int mTonic;
+    bool mMinor;
 };

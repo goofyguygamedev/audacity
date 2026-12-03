@@ -7,6 +7,7 @@
 #include "au3-wave-track/WaveTrack.h"
 #include "au3-time-track/TimeTrack.h"
 #include "au3-numeric-formats/ProjectTimeSignature.h"
+#include "au3-numeric-formats/ProjectMusicalKey.h" // daw/main
 #include "au3-clip-processing/TempoChange.h"
 #include "au3-project-history/UndoManager.h"
 
@@ -30,6 +31,7 @@ struct Au3TrackeditProject::Au3Impl
     Observer::Subscription tracksSubc;
     bool trackReplacing = false;
     Observer::Subscription projectTimeSignatureSubscription;
+    Observer::Subscription projectMusicalKeySubscription; // daw/main
 };
 
 Au3TrackeditProject::Au3TrackeditProject(const muse::modularity::ContextPtr& ctx, const std::shared_ptr<IAu3Project>& au3project)
@@ -48,6 +50,11 @@ Au3TrackeditProject::Au3TrackeditProject(const muse::modularity::ContextPtr& ctx
 
         au::trackedit::TimeSignature trackeditTimeSignature = au::trackedit::TimeSignature { event.newTempo, event.newUpperTimeSignature, event.newLowerTimeSignature };
         m_timeSignatureChanged.send(trackeditTimeSignature);
+    });
+    // daw/main: musical key
+    m_impl->projectMusicalKeySubscription = ProjectMusicalKey::Get(*m_impl->prj).Subscribe(
+        [this](const MusicalKeyChangedMessage& event) {
+        m_musicalKeyChanged.send(au::trackedit::MusicalKey { event.newTonic, event.newMinor });
     });
 
     updateHasAudioContent();
@@ -521,10 +528,14 @@ void Au3TrackeditProject::setTimeSignature(const trackedit::TimeSignature& timeS
         }
     }
 
+    const double oldTempo = timeSig.GetTempo(); // daw/main
     timeSig.SetTempo(timeSignature.tempo);
 
     for (const auto& clip : reEnable) {
         clip->SetStretchToMatchProjectTempo(true);
+    }
+    if (!muse::is_equal(oldTempo, timeSignature.tempo)) {
+        m_tempoEdited.send(oldTempo, timeSignature.tempo, !noStretch); // daw/main: MIDI tracks follow the tempo
     }
 
     if (!muse::is_equal(timeSig.GetUpperTimeSignature(), timeSignature.upper)) {
@@ -543,6 +554,41 @@ void Au3TrackeditProject::setTimeSignature(const trackedit::TimeSignature& timeS
 muse::async::Channel<au::trackedit::TimeSignature> Au3TrackeditProject::timeSignatureChanged() const
 {
     return m_timeSignatureChanged;
+}
+
+// daw/main: musical key
+au::trackedit::MusicalKey Au3TrackeditProject::musicalKey() const
+{
+    const ProjectMusicalKey& key = ProjectMusicalKey::Get(*m_impl->prj);
+    return trackedit::MusicalKey { key.GetTonic(), key.IsMinor() };
+}
+
+void Au3TrackeditProject::setMusicalKey(const trackedit::MusicalKey& key)
+{
+    if (key == musicalKey()) {
+        return;
+    }
+    const trackedit::MusicalKey oldKey = musicalKey();
+    ProjectMusicalKey::Get(*m_impl->prj).SetKey(key.tonic, key.minor);
+    m_musicalKeyEdited.send(oldKey, key); // daw/main: tracks follow the key (miditrack MusicFollower)
+
+    const std::string message = muse::trc("trackedit", "Key changed");
+    projectHistory()->pushHistoryState(message, message, trackedit::UndoPushType::CONSOLIDATE);
+}
+
+muse::async::Channel<au::trackedit::MusicalKey> Au3TrackeditProject::musicalKeyChanged() const
+{
+    return m_musicalKeyChanged;
+}
+
+muse::async::Channel<au::trackedit::MusicalKey, au::trackedit::MusicalKey> Au3TrackeditProject::musicalKeyEdited() const
+{
+    return m_musicalKeyEdited;
+}
+
+muse::async::Channel<double, double, bool> Au3TrackeditProject::tempoEdited() const
+{
+    return m_tempoEdited;
 }
 
 muse::async::Channel<std::vector<au::trackedit::Track> > Au3TrackeditProject::tracksChanged() const
@@ -640,5 +686,24 @@ void TimeSignatureRestorer::reg()
 {
     static UndoRedoExtensionRegistry::Entry<TimeSignatureRestorer> sEntry { [](AudacityProject& project) -> std::shared_ptr<UndoStateExtension>
         { return std::make_shared<TimeSignatureRestorer>(project); }
+    };
+}
+
+// daw/main: musical key undo/redo
+MusicalKeyRestorer::MusicalKeyRestorer(AudacityProject& project)
+    : mTonic{ProjectMusicalKey::Get(project).GetTonic()}
+    , mMinor{ProjectMusicalKey::Get(project).IsMinor()}
+{
+}
+
+void MusicalKeyRestorer::RestoreUndoRedoState(AudacityProject& project)
+{
+    ProjectMusicalKey::Get(project).SetKey(mTonic, mMinor);
+}
+
+void MusicalKeyRestorer::reg()
+{
+    static UndoRedoExtensionRegistry::Entry<MusicalKeyRestorer> sEntry { [](AudacityProject& project) -> std::shared_ptr<UndoStateExtension>
+        { return std::make_shared<MusicalKeyRestorer>(project); }
     };
 }

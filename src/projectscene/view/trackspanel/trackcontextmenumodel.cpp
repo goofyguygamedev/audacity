@@ -3,6 +3,8 @@
 */
 #include "trackcontextmenumodel.h"
 
+#include "miditrack/miditrackcommands.h" // daw/main
+
 #include <algorithm>
 
 #include "framework/global/async/async.h"
@@ -70,6 +72,7 @@ MenuItemList TrackContextMenuModel::makeStereoTrackItems()
         makeMenu(muse::TranslatableString("trackcontextmenu", "Track height"), makeTrackHeightItems()),
         makeMenuItem(PROJECTSCENE_TOGGLE_VERTICAL_RULERS_COMMAND),
         makeMenu(muse::TranslatableString("trackcontextmenu", "Meters && monitoring"), makeMeterMonitoringItems()),
+        makeLockItem(miditrack::MIDITRACK_TOGGLE_KEY_LOCK_COMMAND), // daw/main
         makeSeparator(),
         makeMenuItem(trackedit::TRACKEDIT_TRACK_SWAP_CHANNELS_COMMAND),
         makeMenuItem(trackedit::TRACKEDIT_TRACK_SPLIT_STEREO_TO_LR_COMMAND),
@@ -96,6 +99,7 @@ MenuItemList TrackContextMenuModel::makeMonoTrackItems()
         makeMenu(muse::TranslatableString("trackcontextmenu", "Track height"), makeTrackHeightItems()),
         makeMenuItem(PROJECTSCENE_TOGGLE_VERTICAL_RULERS_COMMAND),
         makeMenu(muse::TranslatableString("trackcontextmenu", "Meters && monitoring"), makeMeterMonitoringItems()),
+        makeLockItem(miditrack::MIDITRACK_TOGGLE_KEY_LOCK_COMMAND), // daw/main
         makeSeparator(),
         makeMenuItem(trackedit::TRACKEDIT_TRACK_MAKE_STEREO_COMMAND),
         makeSeparator(),
@@ -124,11 +128,48 @@ MenuItemList TrackContextMenuModel::makeLabelTrackItems()
     };
 }
 
+// daw/main: MIDI tracks get the standard track items (no audio format/rate/channel items)
+MenuItemList TrackContextMenuModel::makeMidiTrackItems()
+{
+    return {
+        makeRenameItem(),
+        makeMenuItem(trackedit::TRACKEDIT_TRACK_DUPLICATE_COMMAND),
+        makeMenuItem(trackedit::TRACKEDIT_TRACK_DELETE_COMMAND),
+        makeSeparator(),
+        makeMenu(muse::TranslatableString("trackcontextmenu", "Move track"), makeTrackMoveItems()),
+        makeMenu(muse::TranslatableString("trackcontextmenu", "Track color"), makeTrackColorItems(), TRACK_COLOR_MENU_ID),
+        makeMenu(muse::TranslatableString("trackcontextmenu", "Track height"), makeTrackHeightItems()),
+        makeSeparator(),
+        makeLockItem(miditrack::MIDITRACK_TOGGLE_KEY_LOCK_COMMAND),
+    };
+}
+
+// daw/main: "Lock key" / "Lock tempo" for this track (checked when locked)
+muse::uicomponents::MenuItem* TrackContextMenuModel::makeLockItem(const muse::rcommand::Command& command)
+{
+    return makeMenuItem(muse::rcommand::make_query(command, {
+        { miditrack::MIDITRACK_TRACK_ID_PARAM, Val(static_cast<int64_t>(m_trackId)) },
+    }));
+}
+
+void TrackContextMenuModel::updateLockCheckedState()
+{
+    if (!midiTrackNotes()) {
+        return;
+    }
+    const miditrack::TrackLocks locks = midiTrackNotes()->trackLocks(m_trackId);
+    MenuItem& keyItem = findItem(miditrack::MIDITRACK_TOGGLE_KEY_LOCK_COMMAND);
+    if (keyItem.isValid()) {
+        keyItem.setChecked(locks.key);
+    }
+}
+
 void TrackContextMenuModel::load()
 {
     AbstractMenuModel::load();
 
     projectHistory()->historyChanged().onReceive(this, [this](auto) {
+        updateLockCheckedState(); // daw/main
         updateColorCheckedState();
         updateTrackFormatState();
         updateTrackRateState();
@@ -170,10 +211,14 @@ void TrackContextMenuModel::load()
     case trackedit::TrackType::Label:
         setItems(makeLabelTrackItems());
         break;
+    case trackedit::TrackType::Midi: // daw/main
+        setItems(makeMidiTrackItems());
+        break;
     default:
         return;
     }
 
+    updateLockCheckedState(); // daw/main
     updateColorCheckedState();
     updateTrackFormatState();
     updateTrackRateState();

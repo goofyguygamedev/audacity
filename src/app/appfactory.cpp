@@ -34,6 +34,10 @@
 #include "framework/stubs/learn/learnmodule.h"
 #endif
 #include "framework/languages/languagesmodule.h"
+#ifdef MUSE_MODULE_MIDI // daw/main
+#include "framework/midi/midimodule.h"
+#include "miditrack/miditrackmodule.h"
+#endif
 #include "framework/workspace/workspacemodule.h"
 
 #include "framework/multiwindows/multiwindowsmodule.h"
@@ -184,6 +188,10 @@ std::shared_ptr<muse::IApplication> AppFactory::newGuiApp(const std::shared_ptr<
     app->addModule(new au::projectscene::ProjectSceneModule());
     app->addModule(new au::playback::PlaybackModule());
     app->addModule(new au::record::RecordModule());
+#ifdef MUSE_MODULE_MIDI // daw/main
+    app->addModule(new muse::midi::MidiModule());
+    app->addModule(new au::miditrack::MidiTrackModule());
+#endif
     app->addModule(new au::trackedit::TrackeditModule());
     app->addModule(new au::macromanager::MacroManagerModule());
     app->addModule(new au::spectrogram::SpectrogramModule());

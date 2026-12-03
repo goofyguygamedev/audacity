@@ -11,6 +11,7 @@
 #include "trackedit/iprojecthistory.h"
 #include "trackedit/iselectioncontroller.h"
 #include "trackedit/internal/itracknavigationcontroller.h"
+#include "miditrack/imiditracknotes.h" // daw/main
 
 namespace au::projectscene {
 class TrackContextMenuModel : public muse::uicomponents::AbstractMenuModel
@@ -24,6 +25,7 @@ class TrackContextMenuModel : public muse::uicomponents::AbstractMenuModel
     muse::ContextInject<trackedit::IProjectHistory> projectHistory{ this };
     muse::ContextInject<trackedit::ISelectionController> selectionController{ this };
     muse::ContextInject<trackedit::ITrackNavigationController> trackNavigationController{ this };
+    muse::ContextInject<miditrack::IMidiTrackNotes> midiTrackNotes{ this }; // daw/main: key/tempo locks
 
     Q_PROPERTY(trackedit::TrackId trackId READ trackId WRITE setTrackId NOTIFY trackIdChanged FINAL)
 
@@ -49,6 +51,9 @@ private:
     muse::uicomponents::MenuItemList makeMonoTrackItems();
     muse::uicomponents::MenuItemList makeStereoTrackItems();
     muse::uicomponents::MenuItemList makeLabelTrackItems();
+    muse::uicomponents::MenuItemList makeMidiTrackItems(); // daw/main
+    muse::uicomponents::MenuItem* makeLockItem(const muse::rcommand::Command& command); // daw/main
+    void updateLockCheckedState(); // daw/main
 
     muse::uicomponents::MenuItemList makeTrackColorItems();
     muse::uicomponents::MenuItemList makeTrackHeightItems();

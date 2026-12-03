@@ -12,6 +12,8 @@
 #include "trackedit/iselectioncontroller.h"
 #include "context/iglobalcontext.h"
 #include "audio/iaudioengine.h"
+#include "playback/iplaybackconfiguration.h"
+#include "miditrack/imidilibrary.h" // daw/main
 
 #include "au3wrap/au3types.h"
 
@@ -25,6 +27,8 @@ namespace au::playback {
 class Au3Player : public IPlayer, public muse::async::Asyncable, public muse::Contextable
 {
     muse::GlobalInject<au::audio::IAudioEngine> audioEngine;
+    muse::GlobalInject<IPlaybackConfiguration> playbackConfiguration; // daw/main
+    muse::GlobalInject<miditrack::IMidiLibrary> midiLibrary; // daw/main: SoundFonts for MIDI tracks
 
     muse::ContextInject<context::IGlobalContext> globalContext{ this };
     muse::ContextInject<au::trackedit::ISelectionController> selectionController{ this };
@@ -71,6 +75,7 @@ public:
     muse::Ret playTracks(TrackList& trackList, double startTime, double endTime, const PlayTracksOptions& options = {}) override;
 
 private:
+    void updateMetronome(); // daw/main: push metronome state + time signature to AudioIO
     au3::Au3Project& projectRef() const;
 
     bool canStopTransport() const;

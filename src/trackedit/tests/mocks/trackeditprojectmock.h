@@ -48,6 +48,13 @@ public:
     MOCK_METHOD(TimeSignature, timeSignature, (), (const, override));
     MOCK_METHOD(void, setTimeSignature, (const TimeSignature& timeSignature, bool noStretch), (override));
     MOCK_METHOD(muse::async::Channel<TimeSignature>, timeSignatureChanged, (), (const, override));
+    MOCK_METHOD(MusicalKey, musicalKey, (), (const, override));
+    MOCK_METHOD(void, setMusicalKey, (const MusicalKey& key), (override));
+    MOCK_METHOD(muse::async::Channel<MusicalKey>, musicalKeyChanged, (), (const, override));
+    using KeyEditedChannel = muse::async::Channel<MusicalKey, MusicalKey>;
+    using TempoEditedChannel = muse::async::Channel<double, double, bool>;
+    MOCK_METHOD(KeyEditedChannel, musicalKeyEdited, (), (const, override));
+    MOCK_METHOD(TempoEditedChannel, tempoEdited, (), (const, override));
 
     MOCK_METHOD(muse::async::Channel<std::vector<au::trackedit::Track> >, tracksChanged, (), (const, override));
     MOCK_METHOD(muse::async::Channel<trackedit::Track>, trackAdded, (), (const, override));

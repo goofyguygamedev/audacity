@@ -71,6 +71,15 @@ public:
     virtual void setTimeSignature(const TimeSignature& timeSignature, bool noStretch = false) = 0;
     virtual muse::async::Channel<TimeSignature> timeSignatureChanged() const = 0;
 
+    // daw/main: musical key, saved with the project and undoable
+    virtual MusicalKey musicalKey() const = 0;
+    virtual void setMusicalKey(const MusicalKey& key) = 0;
+    virtual muse::async::Channel<MusicalKey> musicalKeyChanged() const = 0;
+    //! daw/main: sent only when the user changes the key or tempo (not on undo/redo or load), from inside
+    //! the setter and before its undo state is pushed, so changes made in response join the same undo step
+    virtual muse::async::Channel<MusicalKey /*old*/, MusicalKey /*new*/> musicalKeyEdited() const = 0;
+    virtual muse::async::Channel<double /*oldTempo*/, double /*newTempo*/, bool /*stretch*/> tempoEdited() const = 0;
+
     virtual muse::async::Channel<std::vector<au::trackedit::Track> > tracksChanged() const = 0;
     virtual muse::async::Channel<trackedit::Track> trackAdded() const = 0;
     virtual muse::async::Channel<trackedit::Track> trackChanged() const = 0;

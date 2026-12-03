@@ -20,6 +20,7 @@
 #include "au3/waveformscale.h"
 #include "au3/viewinfo.h"
 #include "au3/trackheightattachment.h"
+#include "record/internal/au3/au3trackinputattachment.h" // daw/main
 #include "au3/trackrulertypeattachment.h"
 #include "au3/trackviewtypeattachment.h"
 
@@ -30,6 +31,9 @@ using namespace au::projectscene;
 constexpr int TRACK_DEFAULT_HEIGHT = 114;
 constexpr int TRACK_LABEL_DEFAULT_HEIGHT = 86;
 constexpr int TRACK_MIN_HEIGHT = 44;
+// daw/main: Microphone / Desktop audio tracks show an input-device dropdown row (30 px + spacing)
+constexpr int TRACK_INPUT_SOURCE_EXTRA_HEIGHT = 32;
+constexpr int TRACK_MIDI_EXTRA_HEIGHT = 4 * 32; // daw/main: MIDI header has key/BPM, volume/pan, pattern, sound, instrument and input rows
 constexpr int TRACK_COLLAPSE_HEIGHT = 72;
 
 namespace {
@@ -358,7 +362,7 @@ ProjectViewState::TrackData& ProjectViewState::makeTrackData(const trackedit::Tr
         std::optional<trackedit::Track> track = trackeditPrj->track(trackId);
         if (track) {
             d.channelHeightRatio.val = track->type == trackedit::TrackType::Stereo ? 0.5 : 1.0;
-            int defaultHeight = track->type == trackedit::TrackType::Label ? TRACK_LABEL_DEFAULT_HEIGHT : TRACK_DEFAULT_HEIGHT;
+            int defaultHeight = trackDefaultHeight(trackId); // daw/main: includes the input-source row
 
             int height = defaultHeight;
 
@@ -1223,6 +1227,21 @@ int ProjectViewState::trackDefaultHeight(const trackedit::TrackId& trackId) cons
     const std::optional<trackedit::Track> track = prj ? prj->track(trackId) : std::nullopt;
     if (track && track->type == trackedit::TrackType::Label) {
         return TRACK_LABEL_DEFAULT_HEIGHT;
+    }
+    if (track && track->type == trackedit::TrackType::Midi) { // daw/main
+        return TRACK_DEFAULT_HEIGHT + TRACK_MIDI_EXTRA_HEIGHT;
+    }
+
+    // daw/main: room for the input-device dropdown
+    if (track) {
+        const project::IAudacityProjectPtr project = globalContext()->currentProject();
+        const auto* au3Track = project
+                               ? au::au3::DomAccessor::findTrack(*reinterpret_cast<au::au3::Au3Project*>(project->au3ProjectPtr()),
+                                                                 au::au3::Au3TrackId(trackId))
+                               : nullptr;
+        if (au3Track && record::Au3TrackInputAttachment::Get(*au3Track).input.kind != record::TrackInputKind::Default) {
+            return TRACK_DEFAULT_HEIGHT + TRACK_INPUT_SOURCE_EXTRA_HEIGHT;
+        }
     }
 
     return TRACK_DEFAULT_HEIGHT;

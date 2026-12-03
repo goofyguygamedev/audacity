@@ -4,6 +4,7 @@
 #include "au3wrap/internal/domaccessor.h"
 
 #include "au3-wave-track/WaveTrack.h"
+#include "au3-playable-track/PlayableTrack.h" // daw/main
 
 #include "au3trackplaybackcontrol.h"
 
@@ -72,7 +73,8 @@ void Au3TrackPlaybackControl::setPan(long trackId, au::audio::pan_t pan, bool co
 
 bool Au3TrackPlaybackControl::setMuteOrSolo(long trackId, bool value, MuteOrSolo which, bool exclusive)
 {
-    Au3WaveTrack* track = DomAccessor::findWaveTrack(projectRef(), Au3TrackId(trackId));
+    // daw/main: any playable track (wave or MIDI) can be muted and soloed
+    auto* track = dynamic_cast<PlayableTrack*>(DomAccessor::findTrack(projectRef(), Au3TrackId(trackId)));
     if (!track) {
         return false;
     }
@@ -115,7 +117,8 @@ void Au3TrackPlaybackControl::setSolo(long trackId, bool solo, bool exclusive)
 
 bool Au3TrackPlaybackControl::solo(long trackId) const
 {
-    Au3WaveTrack* track = DomAccessor::findWaveTrack(projectRef(), Au3TrackId(trackId));
+    // daw/main: any playable track (wave or MIDI) can be muted and soloed
+    auto* track = dynamic_cast<PlayableTrack*>(DomAccessor::findTrack(projectRef(), Au3TrackId(trackId)));
     if (!track) {
         return false;
     }
@@ -147,7 +150,8 @@ void Au3TrackPlaybackControl::setMuted(const trackedit::TrackIdList& trackIds, b
 
 bool Au3TrackPlaybackControl::muted(long trackId) const
 {
-    Au3WaveTrack* track = DomAccessor::findWaveTrack(projectRef(), Au3TrackId(trackId));
+    // daw/main: any playable track (wave or MIDI) can be muted and soloed
+    auto* track = dynamic_cast<PlayableTrack*>(DomAccessor::findTrack(projectRef(), Au3TrackId(trackId)));
     if (!track) {
         return false;
     }

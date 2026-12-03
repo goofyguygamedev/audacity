@@ -75,6 +75,10 @@ set(MODULE_SRC
     ${CMAKE_CURRENT_LIST_DIR}/view/trackspanel/volumepressuremeteritem.h
     ${CMAKE_CURRENT_LIST_DIR}/view/trackspanel/labeltrackitem.cpp
     ${CMAKE_CURRENT_LIST_DIR}/view/trackspanel/labeltrackitem.h
+    ${CMAKE_CURRENT_LIST_DIR}/view/trackspanel/miditrackitem.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/view/trackspanel/miditrackitem.h
+    ${CMAKE_CURRENT_LIST_DIR}/view/trackspanel/pianokeysview.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/view/trackspanel/pianokeysview.h
     ${CMAKE_CURRENT_LIST_DIR}/view/trackspanel/trackcontextmenumodel.cpp
     ${CMAKE_CURRENT_LIST_DIR}/view/trackspanel/trackcontextmenumodel.h
     ${CMAKE_CURRENT_LIST_DIR}/view/trackspanel/trackspanelcontextmenumodel.cpp
@@ -124,7 +128,13 @@ set(MODULE_SRC
     ${CMAKE_CURRENT_LIST_DIR}/view/tracksitemsview/au3/samplespainterutils.h
     ${CMAKE_CURRENT_LIST_DIR}/view/tracksitemsview/au3/samplespainterutils.cpp
     ${CMAKE_CURRENT_LIST_DIR}/view/tracksitemsview/au3/clipfadecurveitem.h
+    ${CMAKE_CURRENT_LIST_DIR}/view/tracksitemsview/midinotesview.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/view/tracksitemsview/midinotesview.h
     ${CMAKE_CURRENT_LIST_DIR}/view/tracksitemsview/au3/clipfadecurveitem.cpp
+    # daw/main: curve-adjustable fades and the loop-extend handle
+    ${CMAKE_CURRENT_LIST_DIR}/view/tracksitemsview/au3/fadecurveutils.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/view/tracksitemsview/au3/fadecurveutils.h
+    ${CMAKE_CURRENT_LIST_DIR}/view/tracksitemsview/cliploopextend.h
     ${CMAKE_CURRENT_LIST_DIR}/view/tracksitemsview/au3/iminmaxrmspainter.h
     ${CMAKE_CURRENT_LIST_DIR}/view/tracksitemsview/au3/minmaxrmspainter.cpp
     ${CMAKE_CURRENT_LIST_DIR}/view/tracksitemsview/au3/minmaxrmspainter.h
@@ -276,6 +286,7 @@ set(MODULE_LINK
         au3-track
         au3-project
         au3-wave-track-paint
+        au3-note-track # daw/main: the MIDI header keyboard previews notes through the live synth
         Qt::Quick
 )
 

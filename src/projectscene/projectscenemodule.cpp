@@ -24,6 +24,8 @@
 #include "view/common/trackviewstatemodel.h"
 #include "view/common/customcursor.h"
 #include "view/tracksitemsview/au3/clipfadecurveitem.h"
+#include "view/tracksitemsview/midinotesview.h" // daw/main
+#include "view/trackspanel/pianokeysview.h" // daw/main
 
 #include "view/toolbars/audiosetupcontextmenumodel.h"
 #include "view/toolbars/projecttoolbarmodel.h"
@@ -160,6 +162,8 @@ void ProjectSceneModule::registerUiTypes()
         return new CustomCursorProvider();
     });
     qmlRegisterType<ClipFadeCurveItem>("Audacity.ProjectScene", 1, 0, "ClipFadeCurveItem");
+    qmlRegisterType<MidiNotesView>("Audacity.ProjectScene", 1, 0, "MidiNotesView"); // daw/main
+    qmlRegisterType<PianoKeysView>("Audacity.ProjectScene", 1, 0, "PianoKeysView"); // daw/main
 
     // toolbars
     qmlRegisterType<ProjectToolBarModel>("Audacity.ProjectScene", 1, 0, "ProjectToolBarModel");

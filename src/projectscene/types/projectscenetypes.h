@@ -21,7 +21,11 @@ public:
         UNDEFINED = 0,
         MONO,
         STEREO,
-        LABEL
+        LABEL,
+        MIDI, // daw/main: mirrors trackedit::TrackType::Midi
+        // daw/main: projectscene-only entries of the add-track popup (no trackedit counterpart)
+        MICROPHONE,
+        DESKTOP_AUDIO
     };
     Q_ENUM(Type)
 };
@@ -159,7 +163,8 @@ public:
         LOGARITHMIC,
         SQUARE_ROOT,
         EQUAL_POWER,
-        S_CURVE
+        S_CURVE,
+        CUSTOM // daw/main: shaped by control points
     };
     Q_ENUM(Type)
 };

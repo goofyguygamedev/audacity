@@ -1,0 +1,404 @@
+/*
+* Audacity: A Digital Audio Editor
+*
+* daw/main: header of a MIDI track: mute, solo, record arm and the MIDI input device
+*/
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+
+import Muse.Ui
+import Muse.UiComponents
+
+import Audacity.ProjectScene
+import Audacity.UiComponents
+
+import "audio"
+
+TrackItem {
+    id: root
+
+    //! The mouse is over the piano keys, or over the controls while they can scroll:
+    //! the tracks list then leaves the wheel to them
+    property bool pianoHovered: false
+    property bool controlsHovered: false
+    readonly property bool wheelTakenByHeader: pianoHovered || controlsHovered
+
+    // The piano keyboard, lined up with the note rows of the lane
+    rightSideContainerWidth: 44
+    rightSideContainerComponent: Component {
+        PianoKeysView {
+            width: parent ? parent.width : 44
+            height: parent ? parent.height : 0
+            trackId: Boolean(root.item) ? root.item.trackId : -1
+            Component.onCompleted: init()
+
+            HoverHandler {
+                onHoveredChanged: root.pianoHovered = hovered
+            }
+        }
+    }
+
+    extraControlsComponent: Component {
+        // The controls scroll in a small zone when the track is too short to show them all
+        Item {
+            id: scrollZone
+
+            //! Room between the top of the controls and the bottom of the track
+            property real topInTrack: 0
+            readonly property real available: Math.max(0, root.height - topInTrack - 8)
+            readonly property bool overflows: controlsColumn.implicitHeight > available + 1
+
+            implicitHeight: Math.min(controlsColumn.implicitHeight, available)
+
+            function measure() {
+                topInTrack = scrollZone.mapToItem(root, 0, 0).y
+            }
+            Component.onCompleted: Qt.callLater(measure)
+
+            opacity: root.collapsed ? 0 : 1
+            visible: opacity !== 0
+            Behavior on opacity {
+                OpacityAnimator {
+                    duration: 100
+                }
+            }
+
+            Flickable {
+                id: controlsFlickable
+
+                anchors.fill: parent
+                clip: true
+                contentHeight: controlsColumn.implicitHeight
+                contentWidth: width
+                boundsBehavior: Flickable.StopAtBounds
+                interactive: scrollZone.overflows
+
+                ScrollBar.vertical: StyledScrollBar {
+                    policy: scrollZone.overflows ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
+                }
+
+                // The tracks list leaves the wheel to this zone while it can scroll
+                HoverHandler {
+                    onHoveredChanged: root.controlsHovered = hovered && scrollZone.overflows
+                }
+
+                ColumnLayout {
+                    id: controlsColumn
+
+                    width: controlsFlickable.width - (scrollZone.overflows ? 8 : 0)
+                    spacing: 2
+
+                    // The track's own key, on its own row so its name fits
+                    StyledDropdown {
+                        Layout.fillWidth: true
+
+                        model: Boolean(root.item) ? root.item.trackKeys : []
+                        currentIndex: Boolean(root.item) ? root.item.trackKeyIndex : 0
+
+                        navigation.panel: root.headerNavigationPanel
+                        navigation.order: root.extraControlsNavigationStart + 1
+                        //: Accessibility name of a MIDI track's key dropdown
+                        navigation.accessible.name: qsTrc("projectscene", "Track key")
+
+                        onActivated: function (index, value) {
+                            if (Boolean(root.item)) {
+                                root.item.chooseTrackKey(index)
+                            }
+                        }
+                    }
+
+                    // Show all notes / zoomed in, and the track's tempo (linked to the project or its own)
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 4
+
+                        FlatToggleButton {
+                            Layout.preferredWidth: 20
+                            Layout.preferredHeight: 20
+
+                            icon: IconCode.ZOOM_TOGGLE
+                            checked: Boolean(root.item) ? root.item.fitAllNotes : true
+
+                            //: Tooltip of the toggle in a MIDI track header
+                            toolTipTitle: qsTrc("projectscene", "Show all notes")
+                            //: Tooltip description of the toggle in a MIDI track header
+                            toolTipDescription: qsTrc("projectscene", "Off: zoom in, then scroll the keyboard or Ctrl+scroll to zoom")
+
+                            navigation.panel: root.headerNavigationPanel
+                            navigation.order: root.extraControlsNavigationStart
+                            navigation.accessible.name: qsTrc("projectscene", "Show all notes")
+                            navigation.accessible.role: MUAccessible.CheckBox
+
+                            onToggled: {
+                                if (Boolean(root.item)) {
+                                    root.item.fitAllNotes = !checked
+                                }
+                            }
+                        }
+
+
+                        // Linked: the track follows the project tempo; unlinked: it keeps its own, editable here
+                        FlatToggleButton {
+                            Layout.preferredWidth: 20
+                            Layout.preferredHeight: 20
+
+                            icon: IconCode.LINK
+                            checked: Boolean(root.item) ? root.item.tempoLinked : true
+
+                            toolTipTitle: checked
+                                          //: Tooltip of a MIDI track's tempo link button (linked)
+                                          ? qsTrc("projectscene", "Tempo follows the project")
+                                          //: Tooltip of a MIDI track's tempo link button (unlinked)
+                                          : qsTrc("projectscene", "Track has its own tempo")
+                            //: Tooltip description of a MIDI track's tempo link button
+                            toolTipDescription: qsTrc("projectscene", "Click to unlink and set this track's own BPM, or to link it back to the project tempo")
+
+                            navigation.panel: root.headerNavigationPanel
+                            navigation.order: root.extraControlsNavigationStart + 2
+                            //: Accessibility name of a MIDI track's tempo link button
+                            navigation.accessible.name: qsTrc("projectscene", "Link tempo to project")
+                            navigation.accessible.role: MUAccessible.CheckBox
+
+                            onToggled: {
+                                if (Boolean(root.item)) {
+                                    root.item.tempoLinked = !checked
+                                }
+                            }
+                        }
+
+                        BPM {
+                            enabled: Boolean(root.item) ? !root.item.tempoLinked : false
+                            opacity: enabled ? 1.0 : 0.55
+                            value: Boolean(root.item) ? root.item.trackTempo : 120
+
+                            onValueChangeRequested: function (newValue) {
+                                if (Boolean(root.item)) {
+                                    root.item.setTrackTempo(newValue)
+                                }
+                            }
+                        }
+                    }
+
+                    // Volume and pan, like an audio track
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 16
+
+                        PanKnob {
+                            id: panKnob
+
+                            value: Boolean(root.item) ? root.item.pan : 0
+
+                            navigation.panel: root.headerNavigationPanel
+                            navigation.order: root.extraControlsNavigationStart + 3
+                            navigation.enabled: !root.collapsed
+                            navigation.accessible.name: qsTrc("projectscene", "Pan")
+
+                            onNewPanRequested: function (newValue, completed) {
+                                if (Boolean(root.item)) {
+                                    root.item.setPan(newValue, completed)
+                                }
+                            }
+                        }
+
+                        VolumeSlider {
+                            id: volumeSlider
+
+                            Layout.fillWidth: true
+
+                            value: Boolean(root.item) ? root.item.volumeLevel : 0
+
+                            navigation.panel: root.headerNavigationPanel
+                            navigation.order: panKnob.navigation.order + 1
+                            navigation.enabled: !root.collapsed
+                            navigation.accessible.name: qsTrc("projectscene", "Track volume")
+
+                            onNewVolumeRequested: function (newValue, completed) {
+                                if (Boolean(root.item)) {
+                                    root.item.setVolumeLevel(newValue, completed)
+                                }
+                            }
+                        }
+                    }
+
+                    // Preset patterns (inserted at the play position) and "Load MIDI file…"
+                    RowLayout {
+                        Layout.fillWidth: true
+
+                        StyledDropdown {
+                            id: patternDropdown
+
+                            Layout.fillWidth: true
+
+                            model: Boolean(root.item) ? root.item.patterns : []
+                            currentIndex: 0
+
+                            navigation.panel: root.headerNavigationPanel
+                            navigation.order: root.extraControlsNavigationStart
+                            navigation.enabled: !root.collapsed
+                            //: Accessibility name of a MIDI track's pattern dropdown
+                            navigation.accessible.name: qsTrc("projectscene", "Add pattern")
+
+                            onActivated: function (index, value) {
+                                if (Boolean(root.item)) {
+                                    root.item.choosePattern(index)
+                                }
+                                currentIndex = 0
+                            }
+                        }
+
+                        Loader {
+                            sourceComponent: trackControlButtons
+                        }
+                    }
+
+                    // The SoundFont ("sound file") and the instrument in it
+                    StyledDropdown {
+                        id: soundFontDropdown
+
+                        Layout.fillWidth: true
+
+                        model: Boolean(root.item) ? root.item.soundFonts : []
+                        currentIndex: Boolean(root.item) ? root.item.soundFontIndex : 0
+
+                        navigation.panel: root.headerNavigationPanel
+                        navigation.order: root.headerTrailingControlsNavigationEnd + 1
+                        navigation.enabled: visible
+                        //: Accessibility name of a MIDI track's sound (SoundFont) dropdown
+                        navigation.accessible.name: qsTrc("projectscene", "Sound")
+
+                        onActivated: function (index, value) {
+                            if (Boolean(root.item)) {
+                                root.item.chooseSoundFont(index)
+                            }
+                        }
+                    }
+
+                    StyledDropdown {
+                        id: instrumentDropdown
+
+                        Layout.fillWidth: true
+
+                        model: Boolean(root.item) ? root.item.instruments : []
+                        currentIndex: Boolean(root.item) ? root.item.instrumentIndex : 0
+
+                        navigation.panel: root.headerNavigationPanel
+                        navigation.order: root.headerTrailingControlsNavigationEnd + 2
+                        navigation.enabled: visible
+                        //: Accessibility name of a MIDI track's instrument dropdown
+                        navigation.accessible.name: qsTrc("projectscene", "Instrument")
+
+                        onActivated: function (index, value) {
+                            if (Boolean(root.item)) {
+                                root.item.chooseInstrument(index)
+                            }
+                        }
+                    }
+
+                    StyledDropdown {
+                        id: inputDropdown
+
+                        Layout.fillWidth: true
+
+                        model: Boolean(root.item) ? root.item.inputDevices : []
+                        currentIndex: Boolean(root.item) ? root.item.inputDeviceIndex : 0
+
+                        navigation.panel: root.headerNavigationPanel
+                        navigation.order: root.headerTrailingControlsNavigationEnd + 3
+                        //: Accessibility name of the MIDI track input device dropdown
+                        navigation.accessible.name: qsTrc("projectscene", "MIDI input device")
+
+                        onActivated: function (index, value) {
+                            if (Boolean(root.item)) {
+                                root.item.inputDeviceIndex = index
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    Component {
+        id: trackControlButtons
+
+        RowLayout {
+            spacing: 4
+
+            FlatToggleButton {
+                id: muteButton
+
+                Layout.preferredWidth: 20
+                Layout.preferredHeight: Layout.preferredWidth
+
+                icon: IconCode.MUTE
+                checked: Boolean(root.item) ? root.item.muted : false
+
+                navigation.panel: root.headerNavigationPanel
+                navigation.order: root.headerTrailingControlsNavigationStart
+                navigation.accessible.name: qsTrc("projectscene", "Mute")
+                navigation.accessible.role: MUAccessible.CheckBox
+
+                onToggled: {
+                    if (Boolean(root.item)) {
+                        root.item.muted = !checked
+                    }
+                }
+            }
+
+            FlatToggleButton {
+                id: soloButton
+
+                Layout.preferredWidth: 20
+                Layout.preferredHeight: Layout.preferredWidth
+
+                icon: IconCode.SOLO
+                checked: Boolean(root.item) ? root.item.solo : false
+
+                navigation.panel: root.headerNavigationPanel
+                navigation.order: muteButton.navigation.order + 1
+                navigation.accessible.name: qsTrc("projectscene", "Solo")
+                navigation.accessible.role: MUAccessible.CheckBox
+
+                onToggled: {
+                    if (Boolean(root.item)) {
+                        root.item.solo = !checked
+                    }
+                }
+            }
+
+            FlatToggleButton {
+                id: armButton
+
+                Layout.preferredWidth: 20
+                Layout.preferredHeight: Layout.preferredWidth
+
+                icon: IconCode.RECORD_FILL
+                checkedColor: ui.theme.extra["record_color"]
+                checked: Boolean(root.item) ? root.item.armed : false
+
+                toolTipTitle: qsTrc("projectscene", "Arm for recording")
+                //: Tooltip of the record arm button in a MIDI track header
+                toolTipDescription: qsTrc("projectscene", "Record MIDI into this track (coming soon)")
+
+                navigation.panel: root.headerNavigationPanel
+                navigation.order: soloButton.navigation.order + 1
+                navigation.accessible.name: qsTrc("projectscene", "Record arm")
+                navigation.accessible.role: MUAccessible.CheckBox
+
+                onToggled: {
+                    if (Boolean(root.item)) {
+                        root.item.armed = !checked
+                    }
+                }
+
+                Component.onCompleted: {
+                    root.headerTrailingControlsNavigationEnd = Qt.binding(function () {
+                        return armButton.navigation.order
+                    })
+                }
+            }
+        }
+    }
+}

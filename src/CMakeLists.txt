@@ -68,6 +68,12 @@ if (AU_BUILD_RECORD_MODULE)
     add_subdirectory(record)
 endif()
 
+# daw/main: MIDI tracks
+if (MUSE_MODULE_MIDI)
+    set(AU_BUILD_MIDITRACK_TESTS ${MUSE_ENABLE_UNIT_TESTS})
+    add_subdirectory(miditrack)
+endif()
+
 if (AU_BUILD_EFFECTS_MODULE)
     add_subdirectory(effects)
 endif()

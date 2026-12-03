@@ -56,7 +56,7 @@ Rectangle {
             width: root.width
             height: trackViewState.trackHeight
 
-            sourceComponent: model.trackType !== TrackType.LABEL ? waveComp : emptyComp
+            sourceComponent: (model.trackType !== TrackType.LABEL && model.trackType !== TrackType.MIDI) ? waveComp : emptyComp // daw/main: no ruler for MIDI
 
             TrackViewStateModel {
                 id: trackViewState
