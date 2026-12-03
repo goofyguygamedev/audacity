@@ -22,6 +22,7 @@ static const muse::Settings::Key DITHERING("au3wrap", "Quality/DitherAlgorithmCh
 static const muse::Settings::Key SEEK_SHORT_PERIOD(moduleName, "playback/seekShortPeriod");
 static const muse::Settings::Key SEEK_LONG_PERIOD(moduleName, "playback/seekLongPeriod");
 static const muse::Settings::Key SELECTION_FOLLOWS_LOOP_REGION(moduleName, "playback/selectionFollowsLoopRegion");
+static const muse::Settings::Key METRONOME_ENABLED(moduleName, "playback/metronomeEnabled"); // daw/main
 
 // quality/dithering settings are stored as string in audacity.cfg
 // we need to convert these when reading/writing
@@ -168,6 +169,11 @@ void PlaybackConfiguration::init()
     muse::settings()->valueChanged(SELECTION_FOLLOWS_LOOP_REGION).onReceive(nullptr, [this](const muse::Val&) {
         m_selectionFollowsLoopRegionChanged.notify();
     });
+
+    muse::settings()->setDefaultValue(METRONOME_ENABLED, muse::Val(false));
+    muse::settings()->valueChanged(METRONOME_ENABLED).onReceive(nullptr, [this](const muse::Val&) {
+        m_metronomeEnabledChanged.notify();
+    });
 }
 
 std::vector<au::playback::PlaybackQualityPrefs::PlaybackQuality> PlaybackConfiguration::playbackQualityList() const
@@ -269,4 +275,20 @@ void PlaybackConfiguration::setSelectionFollowsLoopRegion(bool follows)
 async::Notification PlaybackConfiguration::selectionFollowsLoopRegionChanged() const
 {
     return m_selectionFollowsLoopRegionChanged;
+}
+
+// daw/main: metronome
+bool PlaybackConfiguration::metronomeEnabled() const
+{
+    return muse::settings()->value(METRONOME_ENABLED).toBool();
+}
+
+void PlaybackConfiguration::setMetronomeEnabled(bool enabled)
+{
+    muse::settings()->setSharedValue(METRONOME_ENABLED, muse::Val(enabled));
+}
+
+async::Notification PlaybackConfiguration::metronomeEnabledChanged() const
+{
+    return m_metronomeEnabledChanged;
 }

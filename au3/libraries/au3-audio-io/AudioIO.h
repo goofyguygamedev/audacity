@@ -18,6 +18,7 @@
 #include "PlaybackSchedule.h" // member variable
 #include "RingBuffer.h"
 #include "CaptureRouting.h" // member variable
+#include "Metronome.h" // member variable (daw/main)
 #include "au3-utility/LockFreeQueue.h"
 
 #include <functional>
@@ -268,6 +269,18 @@ public:
     //!These buffers are used to mix and process the result of processed source channels.
     //!Number of buffers equals to number of output channels.
     std::vector<std::vector<float> > mMasterBuffers;
+
+    // daw/main: metronome (see Metronome.h). Producer-thread state:
+    metronome::Metronome mMetronome;
+    //! Mono click samples, FIFO indexed like the master *input*; consumed one-to-one with master output
+    std::vector<float> mMetronomeBuffer;
+    // Written by the main thread (AudioIO::SetMetronome), read by the producer thread:
+    std::atomic<bool> mMetronomeEnabled{ false };
+    std::atomic<double> mMetronomeTempo{ 120.0 };
+    std::atomic<int> mMetronomeUpper{ 4 };
+    std::atomic<int> mMetronomeLower{ 4 };
+    std::atomic<float> mMetronomeGain{ 0.5f };
+
     /*! Read by worker threads but unchanging during playback */
     RingBuffers mPlaybackBuffers;
     std::vector<Track> mPlaybackTracks;
@@ -599,6 +612,9 @@ public:
 
     static void Init();
     static void Deinit();
+
+    //! daw/main: metronome parameters. Main thread; takes effect immediately, even mid-playback.
+    void SetMetronome(bool enabled, double tempo, int upper, int lower, float gain);
 
     /*! For purposes of CallAfterRecording, treat time from now as if
      recording (when argument is true) or not necessarily so (false) */

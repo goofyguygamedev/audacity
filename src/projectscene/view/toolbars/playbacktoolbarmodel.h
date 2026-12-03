@@ -47,6 +47,7 @@ public:
         PLAYBACK_TIME,
         PLAYBACK_BPM,
         PLAYBACK_TIME_SIGNATURE,
+        PLAYBACK_KEY, // daw/main
         PLAYBACK_CONTROL,
         PROJECT_CONTROL,
         SNAP
@@ -74,6 +75,7 @@ private:
     void updateClipGainAutomationState();
     void updateSplitState();
     void updateGlobalSpectrogramViewState();
+    void updateMetronomeState(); // daw/main
 
     void updateToggleState(const muse::rcommand::Command& command, bool isOn);
 

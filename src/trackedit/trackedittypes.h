@@ -122,6 +122,19 @@ struct TimeSignature
     int lower = 0;
 };
 
+//! daw/main: the project's musical key
+struct MusicalKey
+{
+    static constexpr int NoKey = -1;
+
+    int tonic = NoKey; //!< pitch class of the tonic: 0 = C ... 11 = B, or NoKey
+    bool minor = false;
+
+    bool isSet() const { return tonic >= 0 && tonic <= 11; }
+    bool operator==(const MusicalKey& o) const { return tonic == o.tonic && minor == o.minor; }
+    bool operator!=(const MusicalKey& o) const { return !(*this == o); }
+};
+
 enum class UndoPushType : unsigned char {
     NONE = 0,
     CONSOLIDATE = 1 << 0,

@@ -60,5 +60,10 @@ public:
     virtual bool selectionFollowsLoopRegion() const = 0;
     virtual void setSelectionFollowsLoopRegion(bool follows) = 0;
     virtual muse::async::Notification selectionFollowsLoopRegionChanged() const = 0;
+
+    // daw/main: metronome
+    virtual bool metronomeEnabled() const = 0;
+    virtual void setMetronomeEnabled(bool enabled) = 0;
+    virtual muse::async::Notification metronomeEnabledChanged() const = 0;
 };
 }

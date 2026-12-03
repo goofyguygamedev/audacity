@@ -18,6 +18,7 @@ set( SOURCES
    AudioIOListener.h
    CaptureRouting.cpp
    CaptureRouting.h
+   Metronome.h
    PlaybackSchedule.cpp
    PlaybackSchedule.h
    ProjectAudioIO.cpp

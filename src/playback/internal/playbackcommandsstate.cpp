@@ -63,6 +63,11 @@ void PlaybackCommandsState::init()
         updateCommandStates({ PLAYBACK_TOGGLE_SELECTION_FOLLOWS_LOOP_REGION_COMMAND });
     });
 
+    // daw/main: metronome
+    playbackConfiguration()->metronomeEnabledChanged().onNotify(this, [this]() {
+        updateCommandStates({ PLAYBACK_METRONOME_COMMAND });
+    });
+
     updateCommandStates();
 }
 
@@ -117,6 +122,10 @@ CommandState PlaybackCommandsState::commandState(const Command& command) const
 
     if (command == PLAYBACK_TOGGLE_LOOP_REGION_COMMAND) {
         return CommandState(true, controller()->isLoopRegionActive());
+    }
+
+    if (command == PLAYBACK_METRONOME_COMMAND) { // daw/main
+        return CommandState(true, playbackConfiguration()->metronomeEnabled());
     }
 
     if (command == PLAYBACK_TOGGLE_SELECTION_FOLLOWS_LOOP_REGION_COMMAND) {

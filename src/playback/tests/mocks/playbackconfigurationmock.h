@@ -53,5 +53,9 @@ public:
     MOCK_METHOD(bool, selectionFollowsLoopRegion, (), (const, override));
     MOCK_METHOD(void, setSelectionFollowsLoopRegion, (bool follows), (override));
     MOCK_METHOD(muse::async::Notification, selectionFollowsLoopRegionChanged, (), (const, override));
+
+    MOCK_METHOD(bool, metronomeEnabled, (), (const, override));
+    MOCK_METHOD(void, setMetronomeEnabled, (bool enabled), (override));
+    MOCK_METHOD(muse::async::Notification, metronomeEnabledChanged, (), (const, override));
 };
 }

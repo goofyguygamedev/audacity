@@ -382,6 +382,17 @@ const std::vector<CommandInfo> s_commandInfos = {
         Decoration(IconCode::Code::TIME_SIGNATURE),
         Availability::Internal
     },
+    // daw/main
+    CommandInfo{
+        PLAYBACK_KEY_COMMAND,
+        //: Command title: shown as a menu item or a button label; keep it short. Means the musical key (e.g. A minor)
+        TranslatableString("command", "Key"),
+        //: Command description: shown as a tooltip; can be a full sentence
+        TranslatableString("command_description", "Set the project's musical key"),
+        InputSchema(),
+        Decoration(IconCode::Code::KEY_SIGNATURE),
+        Availability::Internal
+    },
 };
 }
 

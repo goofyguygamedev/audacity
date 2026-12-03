@@ -5,12 +5,14 @@
 
 #include "framework/global/containers.h"
 #include "framework/global/log.h"
+#include "framework/global/settings.h"
 
 #include "playback/view/toolbars/playbacktoolbarlevelitem.h"
 #include "playback/view/toolbars/playbacktoolbarcontrolitem.h"
 #include "playback/view/toolbars/playbacktoolbartimeitem.h"
 #include "playback/view/toolbars/playbacktoolbarbpmitem.h"
 #include "playback/view/toolbars/playbacktoolbartimesignatureitem.h"
+#include "playback/view/toolbars/playbacktoolbarkeyitem.h" // daw/main
 #include "record/qml/Audacity/Record/playbacktoolbarrecordlevelitem.h"
 #include "record/recordcommands.h"
 #include "projectscene/view/toolbars/snaptoolbaritem.h"
@@ -32,6 +34,7 @@ static PlaybackToolBarModel::ItemType itemType(const Command& command)
         { PLAYBACK_TIME_COMMAND, PlaybackToolBarModel::PLAYBACK_TIME },
         { PLAYBACK_BPM_COMMAND, PlaybackToolBarModel::PLAYBACK_BPM },
         { PLAYBACK_TIME_SIGNATURE_COMMAND, PlaybackToolBarModel::PLAYBACK_TIME_SIGNATURE },
+        { PLAYBACK_KEY_COMMAND, PlaybackToolBarModel::PLAYBACK_KEY }, // daw/main
         { au::record::RECORD_LEVEL_COMMAND, PlaybackToolBarModel::RECORD_LEVEL },
         { PLAYBACK_TOGGLE_PLAY_PAUSE_COMMAND, PlaybackToolBarModel::PLAYBACK_CONTROL },
         { PLAYBACK_STOP_COMMAND, PlaybackToolBarModel::PLAYBACK_CONTROL },
@@ -39,6 +42,7 @@ static PlaybackToolBarModel::ItemType itemType(const Command& command)
         { PLAYBACK_REWIND_START_COMMAND, PlaybackToolBarModel::PLAYBACK_CONTROL },
         { PLAYBACK_REWIND_END_COMMAND, PlaybackToolBarModel::PLAYBACK_CONTROL },
         { PLAYBACK_TOGGLE_LOOP_REGION_COMMAND, PlaybackToolBarModel::PLAYBACK_CONTROL },
+        { PLAYBACK_METRONOME_COMMAND, PlaybackToolBarModel::PLAYBACK_CONTROL }, // daw/main
         { PROJECTSCENE_TOGGLE_CLIP_GAIN_AUTOMATION_COMMAND, PlaybackToolBarModel::PLAYBACK_CONTROL },
         { PROJECTSCENE_TOGGLE_SPLIT_TOOL_COMMAND, PlaybackToolBarModel::PLAYBACK_CONTROL },
         { au::trackedit::TRACKEDIT_GLOBAL_VIEW_SPECTROGRAM_COMMAND, PlaybackToolBarModel::PLAYBACK_CONTROL },
@@ -55,6 +59,25 @@ PlaybackToolBarModel::PlaybackToolBarModel(QObject* parent)
 
 void PlaybackToolBarModel::load()
 {
+    // daw/main: BPM and time signature became visible by default, but a toolbar layout saved
+    // earlier keeps them hidden (saved show-flags win over defaults). Turn them on once per
+    // profile; if the user hides them afterwards, that choice sticks.
+    {
+        static const muse::Settings::Key SHOWN_KEY("projectscene", "daw/playbackToolbarMusicalControlsShown");
+        muse::settings()->setDefaultValue(SHOWN_KEY, muse::Val(false));
+        if (!muse::settings()->value(SHOWN_KEY).toBool()) {
+            muse::settings()->setSharedValue(SHOWN_KEY, muse::Val(true)); // before setToolConfig: it triggers reload()
+            muse::ui::ToolConfig config = uiState()->toolConfig(TOOLBAR_NAME, defaultPlaybackToolBarConfig());
+            for (auto& item : config.items) {
+                if (item.intent == PLAYBACK_BPM_COMMAND.toString()
+                    || item.intent == PLAYBACK_TIME_SIGNATURE_COMMAND.toString()) {
+                    item.show = true;
+                }
+            }
+            uiState()->setToolConfig(TOOLBAR_NAME, config);
+        }
+    }
+
     if (!m_inited) {
         uiState()->toolConfigChanged(TOOLBAR_NAME).onNotify(this, [this]() {
             reload();
@@ -85,6 +108,11 @@ void PlaybackToolBarModel::load()
 
         playbackController()->loopRegionChanged().onNotify(this, [this]() {
             updateLoopState();
+        });
+
+        // daw/main: metronome toggle highlight
+        configuration()->metronomeEnabledChanged().onNotify(this, [this]() {
+            updateMetronomeState();
         });
 
         recordController()->isRecordingChanged().onNotify(this, [this]() {
@@ -132,6 +160,7 @@ void PlaybackToolBarModel::updateStates()
     updateClipGainAutomationState();
     updateSplitState();
     updateGlobalSpectrogramViewState();
+    updateMetronomeState(); // daw/main
 }
 
 void PlaybackToolBarModel::updatePlayState()
@@ -273,6 +302,12 @@ void PlaybackToolBarModel::updateGlobalSpectrogramViewState()
     updateToggleState(trackedit::TRACKEDIT_GLOBAL_VIEW_SPECTROGRAM_COMMAND, prj->viewState()->globalSpectrogramToggleIsOn());
 }
 
+// daw/main: metronome
+void PlaybackToolBarModel::updateMetronomeState()
+{
+    updateToggleState(PLAYBACK_METRONOME_COMMAND, configuration()->metronomeEnabled());
+}
+
 QColor PlaybackToolBarModel::themeColor(muse::ui::ThemeStyleKey key) const
 {
     return uiConfiguration()->currentTheme().values.value(key).value<QColor>();
@@ -348,6 +383,9 @@ ToolBarItem* PlaybackToolBarModel::makeLocalItem(const Command& command)
         break;
     case PlaybackToolBarModel::PLAYBACK_TIME_SIGNATURE:
         result = new PlaybackToolBarTimeSignatureItem(info, static_cast<ToolBarItemType::Type>(type), this);
+        break;
+    case PlaybackToolBarModel::PLAYBACK_KEY: // daw/main
+        result = new PlaybackToolBarKeyItem(info, static_cast<ToolBarItemType::Type>(type), this);
         break;
     case PlaybackToolBarModel::RECORD_LEVEL:
         result = new record::PlaybackToolBarRecordLevelItem(info, static_cast<ToolBarItemType::Type>(type), this);

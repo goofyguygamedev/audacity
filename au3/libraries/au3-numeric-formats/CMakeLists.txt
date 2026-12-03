@@ -26,6 +26,8 @@ set( SOURCES
    NumericConverterType.h
    ProjectNumericFormats.cpp
    ProjectNumericFormats.h
+   ProjectMusicalKey.cpp
+   ProjectMusicalKey.h
    ProjectTimeSignature.cpp
    ProjectTimeSignature.h
 

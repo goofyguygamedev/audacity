@@ -155,6 +155,7 @@ private:
     muse::Ret setSelectionToLoop();
     muse::Ret setLoopRegionInOut();
     muse::Ret setSelectionFollowsLoopRegion();
+    muse::Ret toggleMetronome(); // daw/main
 
     void openPlaybackSetupDialog();
 

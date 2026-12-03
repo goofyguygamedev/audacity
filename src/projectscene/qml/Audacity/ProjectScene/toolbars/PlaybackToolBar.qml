@@ -72,6 +72,8 @@ Item {
                 return playbackBPMComp
             case PlaybackToolBarModel.PLAYBACK_TIME_SIGNATURE:
                 return playbackTimeSignatureComp
+            case PlaybackToolBarModel.PLAYBACK_KEY:
+                return playbackKeyComp
             case PlaybackToolBarModel.RECORD_LEVEL:
                 return recordLevelComp
             case PlaybackToolBarModel.PROJECT_CONTROL:
@@ -241,6 +243,32 @@ Item {
                     }
 
                     itemData.lower = newValue
+                }
+            }
+        }
+
+        // daw/main: the project's musical key
+        Component {
+            id: playbackKeyComp
+
+            StyledDropdown {
+                property var itemData: null
+
+                width: 104
+                height: 28
+
+                //: Accessible name of the musical key dropdown in the playback toolbar
+                navigation.accessible.name: qsTrc("projectscene", "Key")
+
+                currentIndex: Boolean(itemData) ? itemData.currentIndex : 0
+                model: Boolean(itemData) ? itemData.keyOptions : []
+
+                enabled: Boolean(itemData) ? itemData.enabled : false
+
+                onActivated: function (index, value) {
+                    if (itemData) {
+                        itemData.currentIndex = index
+                    }
                 }
             }
         }

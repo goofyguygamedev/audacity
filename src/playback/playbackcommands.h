@@ -60,6 +60,7 @@ inline static const muse::rcommand::Command PLAYBACK_METRONOME_COMMAND("command:
 inline static const muse::rcommand::Command PLAYBACK_TIME_COMMAND("command://playback/time");
 inline static const muse::rcommand::Command PLAYBACK_BPM_COMMAND("command://playback/bpm");
 inline static const muse::rcommand::Command PLAYBACK_TIME_SIGNATURE_COMMAND("command://playback/time-signature");
+inline static const muse::rcommand::Command PLAYBACK_KEY_COMMAND("command://playback/key"); // daw/main
 
 struct PlayFromStartCommand {
     cprop_decl id = muse::rcommand::Command("command://playback/play-from-start");

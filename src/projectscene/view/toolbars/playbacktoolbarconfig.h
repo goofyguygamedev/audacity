@@ -22,6 +22,7 @@ inline const muse::ui::ToolConfig& defaultPlaybackToolBarConfig()
             { playback::PLAYBACK_REWIND_START_COMMAND, true },
             { playback::PLAYBACK_REWIND_END_COMMAND, true },
             { playback::PLAYBACK_TOGGLE_LOOP_REGION_COMMAND, true },
+            { playback::PLAYBACK_METRONOME_COMMAND, true }, // daw/main
             { "", true },
             { PROJECTSCENE_TOGGLE_CLIP_GAIN_AUTOMATION_COMMAND, true },
             { PROJECTSCENE_TOGGLE_SPLIT_TOOL_COMMAND, true },
@@ -44,8 +45,9 @@ inline const muse::ui::ToolConfig& defaultPlaybackToolBarConfig()
             { trackedit::TRACKEDIT_SILENCE_AUDIO_SELECTION_COMMAND, true },
             { "", true },
             { playback::PLAYBACK_TIME_COMMAND, true },
-            { playback::PLAYBACK_BPM_COMMAND, false },
-            { playback::PLAYBACK_TIME_SIGNATURE_COMMAND, false },
+            { playback::PLAYBACK_BPM_COMMAND, true }, // daw/main: shown by default (upstream: hidden)
+            { playback::PLAYBACK_TIME_SIGNATURE_COMMAND, true }, // daw/main
+            { playback::PLAYBACK_KEY_COMMAND, true }, // daw/main: new item, so saved layouts pick up this default
             { "", true },
             { PROJECTSCENE_SNAP_COMMAND, true },
             { "", true },

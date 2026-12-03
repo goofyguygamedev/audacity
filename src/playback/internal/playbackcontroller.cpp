@@ -91,6 +91,7 @@ void PlaybackController::init()
     cd->onRequest(this, PLAYBACK_SET_SELECTION_TO_LOOP_COMMAND, [this]() { return setSelectionToLoop(); });
     cd->onRequest(this, PLAYBACK_SET_LOOP_REGION_IN_OUT_COMMAND, [this]() { return setLoopRegionInOut(); });
     cd->onRequest(this, PLAYBACK_TOGGLE_SELECTION_FOLLOWS_LOOP_REGION_COMMAND, [this]() { return setSelectionFollowsLoopRegion(); });
+    cd->onRequest(this, PLAYBACK_METRONOME_COMMAND, [this]() { return toggleMetronome(); }); // daw/main
 
     cd->onRequest(this, PLAYBACK_TOGGLE_MUTE_FOCUSED_TRACK_COMMAND, [this]() { return toggleMuteFocusedTrack(); });
     cd->onRequest(this, PLAYBACK_TOGGLE_SOLO_FOCUSED_TRACK_COMMAND, [this]() { return toggleSoloFocusedTrack(); });
@@ -923,6 +924,13 @@ muse::Ret PlaybackController::setLoopRegionInOut()
 muse::Ret PlaybackController::setSelectionFollowsLoopRegion()
 {
     playbackConfiguration()->setSelectionFollowsLoopRegion(!playbackConfiguration()->selectionFollowsLoopRegion());
+    return make_ok();
+}
+
+// daw/main: metronome
+muse::Ret PlaybackController::toggleMetronome()
+{
+    playbackConfiguration()->setMetronomeEnabled(!playbackConfiguration()->metronomeEnabled());
     return make_ok();
 }
 

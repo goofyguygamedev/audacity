@@ -147,8 +147,9 @@ AudioIoCallback::Track::~Track() = default;
 
 int64_t AudioIoCallback::Track::trackId() const
 {
-    const auto* waveTrack = dynamic_cast<const WaveTrack*>(mSequence->FindChannelGroup());
-    return waveTrack ? waveTrack->GetId() : -1;
+    // daw/main: any track (MIDI tracks too), so their meters show playback
+    const auto* track = dynamic_cast<const ::Track*>(mSequence->FindChannelGroup());
+    return track ? track->GetId() : -1;
 }
 
 struct AudioIoCallback::TransportState {
@@ -548,6 +549,8 @@ bool AudioIO::StartPortAudioStream(const AudioIOStartTransportOptions& options,
    #endif
 
     auto latencyDuration = AudioIOLatencyDuration.Read();
+    // daw/main: set when low-latency monitoring was requested; used to retry opening
+    std::optional<double> fallbackCaptureLatency;
 
     if (numPlaybackChannels > 0) {
         usePlayback = true;
@@ -634,8 +637,13 @@ bool AudioIO::StartPortAudioStream(const AudioIOStartTransportOptions& options,
         captureParameters.channelCount = mNumCaptureChannels;
 
         if (mSoftwarePlaythrough && !isMME) {
+            // daw/main: monitoring wants the shortest input->output path, so request the
+            // device's *low* input latency (upstream used defaultHighInputLatency, which
+            // added tens of ms of monitoring delay). If the device refuses to open at low
+            // latency we retry with the high value below.
             captureParameters.suggestedLatency
-                =captureDeviceInfo->defaultHighInputLatency;
+                =captureDeviceInfo->defaultLowInputLatency;
+            fallbackCaptureLatency = captureDeviceInfo->defaultHighInputLatency;
         } else {
             captureParameters.suggestedLatency = latencyDuration / 1000.0;
         }
@@ -676,6 +684,9 @@ bool AudioIO::StartPortAudioStream(const AudioIOStartTransportOptions& options,
     // ALSA device to be available, so allow retries.
     // On my test machine, no more than 3 attempts are required.
     unsigned int maxTries = 1;
+    if (fallbackCaptureLatency) {
+        maxTries = 2; // daw/main: one retry at the fallback (high) input latency
+    }
 #ifdef __WXGTK__
     {
         using namespace std::chrono;
@@ -686,6 +697,11 @@ bool AudioIO::StartPortAudioStream(const AudioIOStartTransportOptions& options,
 #endif
 
     for (unsigned int tries = 0; tries < maxTries; tries++) {
+        if (tries > 0 && fallbackCaptureLatency) {
+            // daw/main: the device rejected low-latency monitoring; use the safe value
+            captureParameters.suggestedLatency = *fallbackCaptureLatency;
+            fallbackCaptureLatency.reset();
+        }
         mLastPaError = Pa_OpenStream(&mPortStreamV19,
                                      useCapture ? &captureParameters : NULL,
                                      usePlayback ? &playbackParameters : NULL,
@@ -1265,6 +1281,16 @@ int AudioIO::StartTransport(const TransportSequences& sequences,
     return mStreamToken;
 }
 
+void AudioIO::SetMetronome(bool enabled, double tempo, int upper, int lower, float gain)
+{
+    // daw/main: plain atomics; the producer thread picks them up on its next slice
+    mMetronomeTempo.store(tempo, std::memory_order_relaxed);
+    mMetronomeUpper.store(upper, std::memory_order_relaxed);
+    mMetronomeLower.store(lower, std::memory_order_relaxed);
+    mMetronomeGain.store(gain, std::memory_order_relaxed);
+    mMetronomeEnabled.store(enabled, std::memory_order_relaxed);
+}
+
 void AudioIO::DelayActions(bool recording)
 {
     mDelayingActions = recording;
@@ -1369,6 +1395,12 @@ bool AudioIO::AllocateBuffers(
                 mPlaybackBuffers.resize(0);
                 mProcessingBuffers.resize(0);
                 mMasterBuffers.resize(0);
+
+                // daw/main: metronome. Render clicks at the stream rate now, so the producer
+                // thread never allocates for them.
+                mMetronome.Prepare(mRate);
+                mMetronomeBuffer.clear();
+                mMetronomeBuffer.reserve(playbackBufferSize);
 
                 // Always make at least one playback buffer, in case of
                 // MIDI playback without any audio
@@ -2097,12 +2129,36 @@ bool AudioIO::ProcessPlaybackSlices(
         const auto&[frames, toProduce] = slice;
         progress = progress || toProduce > 0;
 
+        // daw/main: the track time at the start of this slice, for the metronome
+        const double sliceStartTime = mPlaybackSchedule.mTimeQueue.GetLastTime();
+
         // Update the time queue.  This must be done before writing to the
         // ring buffers of samples, for proper synchronization with the
         // consumer side in the PortAudio thread, which reads the time
         // queue after reading the sample queues.  The sample queues use
         // atomic variables, the time queue doesn't.
         mPlaybackSchedule.mTimeQueue.Producer(mPlaybackSchedule, slice);
+
+        // daw/main: metronome. Append this slice's clicks, in the same frame order as the
+        // processing buffers. Time is linear within a slice (loops and seeks reposition between
+        // slices); trailing silence frames get no new clicks.
+        if (frames > 0 && !mPlaybackSequences.empty()) {
+            const auto pos = mMetronomeBuffer.size();
+            mMetronomeBuffer.resize(pos + frames, 0.0f);
+            if (mMetronomeEnabled.load(std::memory_order_relaxed)) {
+                const double sliceEndTime = mPlaybackSchedule.mTimeQueue.GetLastTime();
+                const double secondsPerFrame
+                    = toProduce > 0 ? (sliceEndTime - sliceStartTime) / toProduce : 0.0;
+                mMetronome.Render(mMetronomeBuffer.data() + pos, toProduce,
+                                  sliceStartTime, secondsPerFrame,
+                                  mMetronomeTempo.load(std::memory_order_relaxed),
+                                  mMetronomeUpper.load(std::memory_order_relaxed),
+                                  mMetronomeLower.load(std::memory_order_relaxed),
+                                  mMetronomeGain.load(std::memory_order_relaxed));
+            } else {
+                mMetronome.Reset();
+            }
+        }
 
         // mPlaybackMixers correspond one-to-one with mPlaybackSequences
         size_t iSequence = 0;
@@ -2335,6 +2391,22 @@ bool AudioIO::ProcessPlaybackSlices(
 
     if (samplesAvailable == 0) {
         return progress;
+    }
+
+    // daw/main: metronome. Mix after the master effects so they don't color the click.
+    // Master output frame n corresponds to master input frame n (latency is compensated by
+    // discarding masterBufferOffset frames), so consume the click FIFO one-to-one with output.
+    {
+        const auto n = std::min<size_t>(samplesAvailable, mMetronomeBuffer.size());
+        if (n > 0) {
+            for (auto& buffer : mMasterBuffers) {
+                float* const dst = buffer.data() + masterBufferOffset;
+                for (size_t i = 0; i < n; ++i) {
+                    dst[i] += mMetronomeBuffer[i];
+                }
+            }
+            mMetronomeBuffer.erase(mMetronomeBuffer.begin(), mMetronomeBuffer.begin() + n);
+        }
     }
 
     {
