@@ -97,6 +97,34 @@ TrackItem {
                 }
             }
 
+            // daw/main: what a Microphone / Desktop audio track records from
+            StyledDropdown {
+                id: inputDropdown
+
+                Layout.fillWidth: true
+                // natural height (30): the track's default height reserves room for it (projectviewstate.cpp)
+
+                property bool hasSource: Boolean(root.item) && root.item.inputKind !== 0
+
+                opacity: hasSource && topRow.visible && root.height > root.mapFromItem(this, 0, height + bottomSeparatorHeight).y ? 1 : 0
+                visible: opacity !== 0
+
+                model: Boolean(root.item) ? root.item.inputDevices : []
+                currentIndex: Boolean(root.item) ? root.item.inputDeviceIndex : 0
+
+                navigation.panel: root.headerNavigationPanel
+                navigation.order: root.headerTrailingControlsNavigationEnd + 1
+                navigation.enabled: visible
+                //: Accessibility name of the track input device dropdown
+                navigation.accessible.name: qsTrc("projectscene", "Input device")
+
+                onActivated: function (index, value) {
+                    if (Boolean(root.item)) {
+                        root.item.inputDeviceIndex = index
+                    }
+                }
+            }
+
             FlatButton {
                 Layout.fillWidth: true
                 Layout.preferredHeight: 24
@@ -113,7 +141,7 @@ TrackItem {
                 }
 
                 navigation.panel: root.headerNavigationPanel
-                navigation.order: root.headerTrailingControlsNavigationEnd + 1
+                navigation.order: root.headerTrailingControlsNavigationEnd + 2
                 navigation.enabled: topRow.visible
 
                 onClicked: {
@@ -279,9 +307,38 @@ TrackItem {
                     }
                 }
 
+            }
+
+            // daw/main: record arm. Record goes into armed tracks when any track is armed
+            FlatToggleButton {
+                id: armButton
+
+                Layout.preferredWidth: 20
+                Layout.preferredHeight: Layout.preferredWidth
+
+                icon: IconCode.RECORD_FILL
+                checkedColor: ui.theme.extra["record_color"]
+                checked: Boolean(root.item) ? root.item.armed : false
+
+                //: Tooltip of the record arm button in a track header
+                toolTipTitle: qsTrc("projectscene", "Arm for recording")
+                toolTipDescription: qsTrc("projectscene", "Record into this track")
+
+                navigation.panel: root.headerNavigationPanel
+                navigation.order: soloButton.navigation.order + 1
+                //: Accessibility name of the record arm button
+                navigation.accessible.name: qsTrc("projectscene", "Record arm")
+                navigation.accessible.role: MUAccessible.CheckBox
+
+                onToggled: {
+                    if (Boolean(root.item)) {
+                        root.item.armed = !checked
+                    }
+                }
+
                 Component.onCompleted: {
                     root.headerTrailingControlsNavigationEnd = Qt.binding(function () {
-                        return soloButton.navigation.order
+                        return armButton.navigation.order
                     })
                 }
             }

@@ -30,4 +30,8 @@ PropertiesOfSelected GetPropertiesOfSelected(const au3::Au3Project& proj);
 WritableSampleTrackArray ChooseRecordingTracks(au3::Au3Project& proj, const PropertiesOfSelected& selected,
                                                trackedit::TrackId focusedTrackId, int recordingChannels);
 WritableSampleTrackArray ChooseRecordingTracks(au3::Au3Project& proj, trackedit::TrackId focusedTrackId, int recordingChannels);
+
+//! daw/main: the armed tracks, fitted to the input channels like a selection is; empty if their rates differ
+WritableSampleTrackArray ChooseArmedRecordingTracks(au3::Au3Project& proj, const std::vector<trackedit::TrackId>& armed,
+                                                    int recordingChannels);
 }

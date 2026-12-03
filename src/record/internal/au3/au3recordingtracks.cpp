@@ -4,6 +4,9 @@
 
 #include "au3recordingtracks.h"
 
+#include <algorithm>
+#include <functional>
+
 #include "au3-audio-io/CaptureRouting.h"
 #include "au3-wave-track/WaveTrack.h"
 
@@ -40,7 +43,9 @@ PropertiesOfSelected GetPropertiesOfSelected(const Au3Project& proj)
 }
 
 namespace {
-WritableSampleTrackArray ChooseSelectedRecordingTracks(Au3Project& proj, const double targetRate, const int recordingChannels)
+//! daw/main: `include` picks the candidate tracks (upstream: the selected ones)
+WritableSampleTrackArray ChooseRecordingTracksMatching(Au3Project& proj, const double targetRate, const int recordingChannels,
+                                                       const std::function<bool(const Au3WaveTrack&)>& include)
 {
     auto p = &proj;
     bool strictRules = (recordingChannels <= 2);
@@ -65,7 +70,10 @@ WritableSampleTrackArray ChooseSelectedRecordingTracks(Au3Project& proj, const d
     WritableSampleTrackArray candidates;
     std::vector<int> channelCounts;
     int totalChannels = 0;
-    for (auto candidate : trackList.Selected<Au3WaveTrack>()) {
+    for (auto candidate : trackList.Any<Au3WaveTrack>()) {
+        if (!include(*candidate)) {
+            continue;
+        }
         if (targetRate != RATE_NOT_SELECTED && candidate->GetRate() != targetRate) {
             continue;
         }
@@ -127,6 +135,12 @@ WritableSampleTrackArray ChooseSelectedRecordingTracks(Au3Project& proj, const d
     // If the loop didn't exit early, we could not find enough channels
     return {};
 }
+
+WritableSampleTrackArray ChooseSelectedRecordingTracks(Au3Project& proj, const double targetRate, const int recordingChannels)
+{
+    return ChooseRecordingTracksMatching(proj, targetRate, recordingChannels,
+                                         [](const Au3WaveTrack& track) { return track.GetSelected(); });
+}
 }
 
 WritableSampleTrackArray ChooseRecordingTracks(Au3Project& proj, const PropertiesOfSelected& selected,
@@ -150,5 +164,25 @@ WritableSampleTrackArray ChooseRecordingTracks(Au3Project& proj, const Propertie
 WritableSampleTrackArray ChooseRecordingTracks(Au3Project& proj, const trackedit::TrackId focusedTrackId, const int recordingChannels)
 {
     return ChooseRecordingTracks(proj, GetPropertiesOfSelected(proj), focusedTrackId, recordingChannels);
+}
+
+// daw/main
+WritableSampleTrackArray ChooseArmedRecordingTracks(Au3Project& proj, const std::vector<trackedit::TrackId>& armed,
+                                                    const int recordingChannels)
+{
+    double rate = RATE_NOT_SELECTED;
+    for (const trackedit::TrackId id : armed) {
+        const Au3WaveTrack* track = DomAccessor::findWaveTrack(proj, Au3TrackId(id));
+        if (!track) {
+            continue;
+        }
+        if (rate != RATE_NOT_SELECTED && track->GetRate() != rate) {
+            return {};
+        }
+        rate = track->GetRate();
+    }
+    return ChooseRecordingTracksMatching(proj, rate, recordingChannels, [&armed](const Au3WaveTrack& track) {
+        return std::find(armed.begin(), armed.end(), trackedit::TrackId(track.GetId())) != armed.end();
+    });
 }
 }

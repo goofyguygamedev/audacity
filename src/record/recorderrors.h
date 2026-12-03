@@ -24,6 +24,12 @@ enum class Err {
 
     LeadInRecordingNoValidClipAtCursor,
     LeadInRecordingNoTracksSelected,
+
+    // daw/main: armed tracks with input sources
+    ArmedTracksDifferentInputs,
+    ArmedTrackNoInputDevice,
+    ArmedTrackInputSwitchFailed,
+    ArmedTracksIncompatible,
 };
 
 inline muse::Ret make_ret(Err e)
@@ -54,6 +60,21 @@ inline muse::Ret make_ret(Err e)
     case Err::LeadInRecordingNoTracksSelected: return muse::Ret(retCode,
                                                                 muse::trc("record",
                                                                           "Please select a track for lead-in recording."));
+    case Err::ArmedTracksDifferentInputs: return muse::Ret(retCode,
+                                                           muse::trc("record",
+                                                                     "The armed tracks record from different devices. "
+                                                                     "Recording from more than one device at once isn't supported yet: "
+                                                                     "arm only tracks that use the same device."));
+    case Err::ArmedTrackNoInputDevice: return muse::Ret(retCode,
+                                                        muse::trc("record",
+                                                                  "An armed track has no input device. Connect one, "
+                                                                  "or for desktop audio choose the Windows WASAPI host in audio setup."));
+    case Err::ArmedTrackInputSwitchFailed: return muse::Ret(retCode,
+                                                            muse::trc("record", "Couldn't switch to the armed track's input device."));
+    case Err::ArmedTracksIncompatible: return muse::Ret(retCode,
+                                                        muse::trc("record",
+                                                                  "The armed tracks can't take this input: check that they share a sample rate "
+                                                                  "and that their channels match the device."));
     }
 
     return muse::Ret(static_cast<int>(e));

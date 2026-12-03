@@ -8,6 +8,9 @@
 namespace au::record {
 inline static const muse::rcommand::Command RECORD_START_COMMAND("command://record/start");
 inline static const muse::rcommand::Command RECORD_ON_NEW_TRACK_COMMAND("command://record/on-new-track");
+// daw/main: add a track that records from a microphone / from desktop (system) audio, already armed
+inline static const muse::rcommand::Command RECORD_NEW_MICROPHONE_TRACK_COMMAND("command://record/new-microphone-track");
+inline static const muse::rcommand::Command RECORD_NEW_DESKTOP_TRACK_COMMAND("command://record/new-desktop-track");
 inline static const muse::rcommand::Command RECORD_SECOND_CHOICE_COMMAND("command://record/second-choice");
 inline static const muse::rcommand::Command RECORD_PAUSE_COMMAND("command://record/pause");
 inline static const muse::rcommand::Command RECORD_STOP_COMMAND("command://record/stop");

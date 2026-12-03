@@ -35,6 +35,27 @@ const std::vector<CommandInfo> s_commandInfos = {
         Decoration(),
         Availability::All
     },
+    // daw/main
+    CommandInfo{
+        RECORD_NEW_MICROPHONE_TRACK_COMMAND,
+        //: Command title: shown as a menu item or a button label; keep it short
+        TranslatableString("command", "New microphone track"),
+        //: Command description: shown as a tooltip; can be a full sentence
+        TranslatableString("command_description", "Add a track that records from a microphone"),
+        InputSchema(),
+        Decoration(IconCode::Code::MICROPHONE),
+        Availability::All
+    },
+    CommandInfo{
+        RECORD_NEW_DESKTOP_TRACK_COMMAND,
+        //: Command title: shown as a menu item or a button label; keep it short
+        TranslatableString("command", "New desktop audio track"),
+        //: Command description: shown as a tooltip; can be a full sentence
+        TranslatableString("command_description", "Add a track that records what your computer is playing"),
+        InputSchema(),
+        Decoration(IconCode::Code::AUDIO),
+        Availability::All
+    },
     CommandInfo{
         RECORD_SECOND_CHOICE_COMMAND,
         //: Command title: shown as a menu item or a button label; keep it short.

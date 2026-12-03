@@ -15,6 +15,7 @@
 #include "trackedit/tests/mocks/tracknavigationcontrollermock.h"
 #include "audio/tests/mocks/audiodrivercontrollermock.h"
 
+#include "mocks/recordtrackinputsmock.h" // daw/main
 #include "mocks/recordmock.h"
 #include "mocks/recordconfigurationmock.h"
 
@@ -51,6 +52,7 @@ public:
         m_controller->tracksInteraction.set(m_tracksInteraction);
         m_controller->trackNavigationController.set(m_trackNavigationController);
         m_controller->audioDriverController.set(m_audioDriverController);
+        m_controller->trackInputs.set(std::make_shared<::testing::NiceMock<RecordTrackInputsMock> >()); // daw/main
 
         audio::AudioConfiguration audioConfiguration;
         audioConfiguration.inputChannels = 2;

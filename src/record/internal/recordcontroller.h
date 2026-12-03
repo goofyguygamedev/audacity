@@ -21,6 +21,7 @@
 #include "record/irecordconfiguration.h"
 
 #include "record/irecord.h"
+#include "record/irecordtrackinputs.h" // daw/main
 #include "record/irecordcontroller.h"
 #include "record/itimedrecordingscenario.h"
 
@@ -35,6 +36,7 @@ class RecordController : public IRecordController, public muse::rcommand::Comman
     muse::ContextInject<au::context::IGlobalContext> globalContext{ this };
     muse::ContextInject<muse::IInteractive> interactive{ this };
     muse::ContextInject<IRecord> record{ this };
+    muse::ContextInject<IRecordTrackInputs> trackInputs{ this }; // daw/main
     muse::ContextInject<playback::IPlaybackController> playbackController{ this };
     muse::ContextInject<trackedit::ISelectionController> selectionController{ this };
     muse::ContextInject<trackedit::ITracksInteraction> tracksInteraction{ this };
@@ -84,6 +86,7 @@ private:
     muse::Ret toggleRecordSecondChoice();
     muse::Ret toggleRecord(bool onNewTrack);
     muse::Ret recordOnNewTrack();
+    muse::Ret newInputTrack(TrackInputKind kind); // daw/main
     muse::Ret start();
     muse::Ret startWithNewTrack();
     muse::Ret pause();

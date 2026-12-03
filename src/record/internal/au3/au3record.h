@@ -24,9 +24,11 @@
 #include "audio/driver/iaudiodrivercontroller.h"
 #include "au3wrap/au3types.h"
 #include "playback/iplaybackconfiguration.h"
+#include "miditrack/imidilibrary.h" // daw/main
 
 #include "../../irecord.h"
 #include "../../irecordconfiguration.h"
+#include "../../irecordtrackinputs.h" // daw/main
 #include "au3recordingtracks.h"
 
 struct TransportSequences;
@@ -39,6 +41,7 @@ class Au3Record : public IRecord, public muse::async::Asyncable, public muse::Co
     muse::GlobalInject<record::IRecordConfiguration> recordConfiguration;
     muse::GlobalInject<audio::IAudioDriverController> audioDriverController;
     muse::GlobalInject<playback::IPlaybackConfiguration> playbackConfiguration;
+    muse::GlobalInject<miditrack::IMidiLibrary> midiLibrary; // daw/main: SoundFonts for MIDI tracks during overdub
 
     muse::ContextInject<au::context::IGlobalContext> globalContext{ this };
     muse::ContextInject<muse::rcommand::ICommandDispatcher> commandDispatcher{ this };
@@ -47,6 +50,7 @@ class Au3Record : public IRecord, public muse::async::Asyncable, public muse::Co
     muse::ContextInject<trackedit::ITrackeditInteraction> trackeditInteraction{ this };
     muse::ContextInject<au::trackedit::ISelectionController> selectionController{ this };
     muse::ContextInject<trackedit::ITrackNavigationController> trackNavigationController{ this };
+    muse::ContextInject<IRecordTrackInputs> trackInputs{ this }; // daw/main
 
     friend class Au3RecordTests;
 
@@ -72,6 +76,7 @@ public:
     muse::async::Notification recordingFinished() const override;
 
 private:
+    void addMidiPlayback(au3::Au3Project& project, TransportSequences& sequences) const; // daw/main
     struct RecordData {
         trackedit::ClipKey clipKey;          // clip on original track (for commit). In deferred mode, set when recording starts.
         au3::Au3ClipId pendingClipId;        // clip ID on pending track (for callback lookup)
@@ -89,6 +94,11 @@ private:
     //! The tracks to record into, or an error when the selected tracks don't share a rate
     muse::RetVal<WritableSampleTrackArray> chooseRecordingTracks(au3::Au3Project& project) const;
     muse::Ret stopTransportAndMonitoring();
+
+    // daw/main: armed tracks record from their own input device, for the length of one take
+    muse::Ret switchToArmedTracksInput(const std::vector<trackedit::TrackId>& armed);
+    void restoreInputAfterRecording();
+    std::optional<audio::AudioConfigurationChange> m_inputToRestore;
     void cancelRecording();
     void commitRecording();
     bool labelDropouts();

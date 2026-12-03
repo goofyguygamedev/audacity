@@ -4,10 +4,16 @@
 
 #include "wavetrackitem.h"
 
+#include <algorithm>
+
 #include <QMetaType>
+#include <QVariantMap>
 #include <QString>
 
+#include "translation.h"
 #include "playback/playbacktypes.h"
+#include "projectscene/iprojectviewstate.h"
+#include "project/iaudacityproject.h"
 #include "playback/iaudiooutput.h"
 
 using namespace au::projectscene;
@@ -56,6 +62,31 @@ void WaveTrackItem::init(const trackedit::Track& track)
     emit soloChanged();
     emit mutedChanged();
     emit outputParamsChanged(m_outParams);
+
+    // daw/main: record arm and input source
+    if (trackInputs()) {
+        trackInputs()->trackInputChanged().onReceive(this, [this](trackedit::TrackId id) {
+            if (id == this->trackId()) {
+                fitHeightToInputSource();
+                emit trackInputChanged();
+            }
+        }, muse::async::Asyncable::Mode::SetReplace);
+        trackInputs()->devicesChanged().onNotify(this, [this]() {
+            emit trackInputChanged();
+        }, muse::async::Asyncable::Mode::SetReplace);
+        fitHeightToInputSource();
+        emit trackInputChanged();
+    }
+
+    // daw/main: key lock
+    if (midiTrackNotes()) {
+        midiTrackNotes()->trackLocksChanged().onReceive(this, [this](trackedit::TrackId id) {
+            if (id == this->trackId()) {
+                emit keyLockedChanged();
+            }
+        }, muse::async::Asyncable::Mode::SetReplace);
+        emit keyLockedChanged();
+    }
 
     ctrl->muteOrSoloChanged().onReceive(this, [this](long trackId) {
         if (trackId != this->trackId()) {
@@ -281,4 +312,106 @@ const AudioOutputParams& WaveTrackItem::outputParams() const
 bool WaveTrackItem::isAudible() const
 {
     return trackType() != TrackType::Label;
+}
+
+// daw/main: record arm and input source
+bool WaveTrackItem::armed() const
+{
+    return trackInputs() && trackInputs()->isArmed(trackId());
+}
+
+void WaveTrackItem::setArmed(bool armed)
+{
+    if (trackInputs()) {
+        trackInputs()->setArmed(trackId(), armed);
+    }
+}
+
+int WaveTrackItem::inputKind() const
+{
+    return trackInputs() ? static_cast<int>(trackInputs()->trackInput(trackId()).kind) : 0;
+}
+
+QVariantList WaveTrackItem::inputDevices() const
+{
+    QVariantList result;
+    if (!trackInputs()) {
+        return result;
+    }
+    const record::TrackInput input = trackInputs()->trackInput(trackId());
+    const std::string resolved = trackInputs()->resolvedDevice(record::TrackInput { input.kind, std::string() });
+
+    QVariantMap automatic;
+    automatic["text"] = resolved.empty()
+                        //: Track input dropdown entry when no suitable device is connected
+                        ? muse::qtrc("projectscene", "No device found")
+                        //: Track input dropdown entry: follow the default device. %1 is the device it uses now
+                        : muse::qtrc("projectscene", "Automatic (%1)").arg(QString::fromStdString(resolved));
+    automatic["value"] = QString();
+    result.append(automatic);
+
+    for (const std::string& device : trackInputs()->availableDevices(input.kind)) {
+        QVariantMap item;
+        item["text"] = QString::fromStdString(device);
+        item["value"] = QString::fromStdString(device);
+        result.append(item);
+    }
+    return result;
+}
+
+int WaveTrackItem::inputDeviceIndex() const
+{
+    if (!trackInputs()) {
+        return 0;
+    }
+    const record::TrackInput input = trackInputs()->trackInput(trackId());
+    if (input.device.empty()) {
+        return 0;
+    }
+    const auto devices = trackInputs()->availableDevices(input.kind);
+    const auto it = std::find(devices.begin(), devices.end(), input.device);
+    return it == devices.end() ? 0 : 1 + static_cast<int>(it - devices.begin());
+}
+
+void WaveTrackItem::setInputDeviceIndex(int index)
+{
+    if (!trackInputs()) {
+        return;
+    }
+    record::TrackInput input = trackInputs()->trackInput(trackId());
+    const auto devices = trackInputs()->availableDevices(input.kind);
+    input.device = (index >= 1 && index <= static_cast<int>(devices.size())) ? devices[index - 1] : std::string();
+    trackInputs()->setTrackInput(trackId(), input);
+}
+
+void WaveTrackItem::fitHeightToInputSource()
+{
+    if (!trackInputs() || trackInputs()->trackInput(trackId()).kind == record::TrackInputKind::Default) {
+        return;
+    }
+    const auto project = globalContext() ? globalContext()->currentProject() : nullptr;
+    const IProjectViewStatePtr viewState = project ? project->viewState() : nullptr;
+    if (!viewState) {
+        return;
+    }
+    // Only an untouched track (still at the plain default) grows; a height the user chose stays
+    const int wanted = viewState->trackDefaultHeight(trackId());
+    if (viewState->trackHeight(trackId()).val == viewState->trackDefaultHeight() && wanted > viewState->trackDefaultHeight()) {
+        viewState->setTrackHeight(trackId(), wanted);
+    }
+}
+
+// daw/main
+bool WaveTrackItem::keyLocked() const
+{
+    return midiTrackNotes() && midiTrackNotes()->trackLocks(trackId()).key;
+}
+
+void WaveTrackItem::setKeyLocked(bool locked)
+{
+    if (midiTrackNotes()) {
+        miditrack::TrackLocks locks = midiTrackNotes()->trackLocks(trackId());
+        locks.key = locked;
+        midiTrackNotes()->setTrackLocks(trackId(), locks);
+    }
 }

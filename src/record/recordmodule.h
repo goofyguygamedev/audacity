@@ -14,6 +14,7 @@ class RecordController;
 class RecordMeterController;
 class TimedRecordingScenario;
 class Au3Record;
+class Au3RecordTrackInputs;
 
 class RecordModule : public muse::modularity::IModuleSetup
 {
@@ -45,6 +46,7 @@ public:
 private:
     std::shared_ptr<RecordController> m_controller;
     std::shared_ptr<Au3Record> m_record;
+    std::shared_ptr<Au3RecordTrackInputs> m_trackInputs; // daw/main
     std::shared_ptr<TimedRecordingScenario> m_timedRecordingScenario;
 };
 }

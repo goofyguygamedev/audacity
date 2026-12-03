@@ -13,6 +13,8 @@ target_sources(record PRIVATE
     irecordcontroller.h
     irecordmetercontroller.h
     irecord.h
+    irecordtrackinputs.h
+    trackinputtypes.h
     itimedrecordingscenario.h
     iaudioinput.h
     recordcommands.h
@@ -41,6 +43,10 @@ target_sources(record PRIVATE
     internal/au3/au3record.h
     internal/au3/au3recordingtracks.cpp
     internal/au3/au3recordingtracks.h
+    internal/au3/au3recordtrackinputs.cpp
+    internal/au3/au3recordtrackinputs.h
+    internal/au3/au3trackinputattachment.cpp
+    internal/au3/au3trackinputattachment.h
 )
 
 target_link_libraries(record PRIVATE
@@ -48,6 +54,7 @@ target_link_libraries(record PRIVATE
         au3-audio-devices
         au3-audio-io
         au3-label-track
+        au3-note-track # daw/main: MIDI tracks play during overdub
         au3-project-file-io
         au3-project-rate
         au3-clip-processing

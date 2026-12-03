@@ -5,11 +5,16 @@
 
 #include <array>
 
+#include <QVariantList>
+
 #include "framework/global/iapplication.h"
 
 #include "playback/iplayback.h"
 #include "playback/itrackplaybackcontrol.h"
 #include "record/irecord.h"
+#include "record/irecordtrackinputs.h" // daw/main
+#include "miditrack/imiditracknotes.h" // daw/main: key lock
+#include "context/iglobalcontext.h"
 
 #include "trackitem.h"
 
@@ -31,11 +36,22 @@ class WaveTrackItem : public TrackItem
     Q_PROPERTY(bool solo READ solo WRITE setSolo NOTIFY soloChanged)
     Q_PROPERTY(bool muted READ muted WRITE setMuted NOTIFY mutedChanged)
 
+    // daw/main: record arm and input source
+    Q_PROPERTY(bool armed READ armed WRITE setArmed NOTIFY trackInputChanged)
+    Q_PROPERTY(int inputKind READ inputKind NOTIFY trackInputChanged)
+    Q_PROPERTY(QVariantList inputDevices READ inputDevices NOTIFY trackInputChanged)
+    Q_PROPERTY(int inputDeviceIndex READ inputDeviceIndex WRITE setInputDeviceIndex NOTIFY trackInputChanged)
+    //! daw/main: don't pitch-shift this track when the project key changes
+    Q_PROPERTY(bool keyLocked READ keyLocked WRITE setKeyLocked NOTIFY keyLockedChanged)
+
     muse::GlobalInject<muse::IApplication> application;
 
     muse::ContextInject<playback::ITrackPlaybackControl> trackPlaybackControl{ this };
     muse::ContextInject<playback::IPlayback> playback{ this };
     muse::ContextInject<record::IRecord> record{ this };
+    muse::ContextInject<record::IRecordTrackInputs> trackInputs{ this }; // daw/main
+    muse::ContextInject<context::IGlobalContext> globalContext{ this }; // daw/main
+    muse::ContextInject<miditrack::IMidiTrackNotes> midiTrackNotes{ this }; // daw/main
 
 public:
     explicit WaveTrackItem(QObject* parent = nullptr);
@@ -58,6 +74,17 @@ public:
 
     bool solo() const;
     bool muted() const;
+
+    // daw/main
+    bool armed() const;
+    void setArmed(bool armed);
+    int inputKind() const;
+    //! Dropdown model: [{text, value}], "Automatic (<device>)" first, then the suitable devices
+    QVariantList inputDevices() const;
+    int inputDeviceIndex() const;
+    void setInputDeviceIndex(int index);
+    bool keyLocked() const;
+    void setKeyLocked(bool locked);
 
     void loadOutputParams(const audio::AudioOutputParams& newParams);
 
@@ -86,6 +113,8 @@ signals:
     void mutedChanged();
 
     void outputParamsChanged(const audio::AudioOutputParams& params);
+    void trackInputChanged(); // daw/main
+    void keyLockedChanged(); // daw/main
 
 protected:
     void setAudioChannelVolumePressure(const trackedit::audioch_t chNum, const float newValue);
@@ -94,6 +123,9 @@ protected:
     void muteOrSoloChanged();
 
     bool isAudible() const override;
+
+    //! daw/main: give a track at the plain default height room for its input-device row
+    void fitHeightToInputSource();
 
 private:
     audio::AudioOutputParams m_outParams;

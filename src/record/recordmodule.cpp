@@ -16,6 +16,7 @@
 #include "internal/recordmetercontroller.h"
 #include "internal/timedrecordingscenario.h"
 #include "internal/au3/au3record.h"
+#include "internal/au3/au3recordtrackinputs.h" // daw/main
 
 using namespace au::record;
 using namespace muse;
@@ -74,10 +75,12 @@ void RecordContext::registerExports()
 {
     m_controller = std::make_shared<RecordController>(iocContext());
     m_record = std::make_shared<Au3Record>(iocContext());
+    m_trackInputs = std::make_shared<Au3RecordTrackInputs>(iocContext()); // daw/main
     m_timedRecordingScenario = std::make_shared<TimedRecordingScenario>(iocContext());
 
     ioc()->registerExport<IRecordController>(mname, m_controller);
     ioc()->registerExport<IRecord>(mname, m_record);
+    ioc()->registerExport<IRecordTrackInputs>(mname, m_trackInputs); // daw/main
     ioc()->registerExport<ITimedRecordingScenario>(mname, m_timedRecordingScenario);
 }
 
@@ -97,6 +100,7 @@ void RecordContext::onInit(const IApplication::RunMode& mode)
 
     m_controller->init();
     m_record->init();
+    m_trackInputs->init(); // daw/main
     m_timedRecordingScenario->init();
 }
 

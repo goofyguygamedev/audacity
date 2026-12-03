@@ -11,6 +11,7 @@
 
 #include "framework/global/translation.h"
 #include "framework/global/log.h"
+#include "framework/global/async/async.h"
 
 #include "au3-audio-io/AudioIO.h"
 #include "au3-audio-io/ProjectAudioIO.h"
@@ -23,6 +24,9 @@
 #include "au3-wave-track/WaveClip.h"
 #include "au3-clip-processing/ClipFades.h"
 #include "au3-clip-processing/PlayableSequenceFactory.h"
+#include "au3-note-track/NoteTrack.h" // daw/main
+#include "au3-note-track/NoteTrackSynth.h" // daw/main
+#include "au3-note-track/MidiTrackSound.h" // daw/main
 #include "au3-project-file-io/ProjectFileIO.h"
 #include "au3-project-rate/ProjectRate.h"
 
@@ -52,6 +56,21 @@ std::shared_ptr<Au3WaveClip> linkedPendingClip(Au3WaveTrack& pendingTrack, Au3Wa
     }
     return nullptr;
 }
+}
+
+// daw/main: with overdub on, MIDI tracks play through their synth while audio records
+void Au3Record::addMidiPlayback(Au3Project& project, TransportSequences& sequences) const
+{
+    if (!recordConfiguration()->isOverdubOn() || !midiLibrary()) {
+        return;
+    }
+    const double rate = ProjectRate::Get(project).GetRate();
+    for (const NoteTrack* track : Au3TrackList::Get(project).Any<const NoteTrack>()) {
+        const std::string soundFont = midiLibrary()->resolveSoundFont(MidiTrackSound::Get(*track).soundFont);
+        if (auto seq = NoteTrackSynthSequence::Create(*track, soundFont, rate)) {
+            sequences.playbackSequences.push_back(std::move(seq));
+        }
+    }
 }
 
 TransportSequences MakeTransportTracks(Au3TrackList& trackList, bool selectedOnly, bool nonWaveToo)
@@ -233,6 +252,13 @@ void Au3Record::init()
         rebuildRecordingClipKeys();
     });
 
+    // daw/main: put the audio-setup input back once a take that switched it has stopped
+    audioEngine()->streamStopped().onNotify(this, [this]() {
+        if (m_inputToRestore) {
+            muse::async::Async::call(this, [this]() { restoreInputAfterRecording(); });
+        }
+    });
+
     audioEngine()->recordingCommitRequested().onNotify(this, [this]() {
         if (m_recordData.empty()) {
             return;
@@ -303,8 +329,16 @@ muse::Ret Au3Record::start()
 
     double projectRate = ProjectRate::Get(project).GetRate();
 
+    // daw/main: armed tracks with an input source pick the device for this take
+    if (trackInputs()) {
+        if (const Ret ret = switchToArmedTracksInput(trackInputs()->armedTracks()); !ret) {
+            return ret;
+        }
+    }
+
     const RetVal<WritableSampleTrackArray> chosenTracks = chooseRecordingTracks(project);
     if (!chosenTracks.ret) {
+        restoreInputAfterRecording();
         return chosenTracks.ret;
     }
     const WritableSampleTrackArray& existingTracks = chosenTracks.val;
@@ -312,18 +346,36 @@ muse::Ret Au3Record::start()
         projectRate = existingTracks.front()->GetRate();
     }
 
-    const TransportSequences transportTracks
+    TransportSequences transportTracks
         = MakeRecordingTransportTracks(Au3TrackList::Get(project), existingTracks, recordConfiguration()->isOverdubOn(), false);
+    addMidiPlayback(project, transportTracks); // daw/main
 
     if (const Ret ret = stopTransportAndMonitoring(); !ret) {
         return ret;
     }
 
-    return doRecord(project, transportTracks, t0, t1, false, projectRate);
+    const Ret ret = doRecord(project, transportTracks, t0, t1, false, projectRate);
+    if (!ret) {
+        restoreInputAfterRecording(); // daw/main
+    }
+    return ret;
 }
 
 RetVal<WritableSampleTrackArray> Au3Record::chooseRecordingTracks(Au3Project& project) const
 {
+    // daw/main: armed tracks take precedence over the selection
+    if (trackInputs()) {
+        const std::vector<trackedit::TrackId> armed = trackInputs()->armedTracks();
+        if (!armed.empty()) {
+            const int channels = std::max(0, audioDriverController()->configuration().inputChannels);
+            WritableSampleTrackArray tracks = ChooseArmedRecordingTracks(project, armed, channels);
+            if (tracks.empty()) {
+                return make_ret(Err::ArmedTracksIncompatible);
+            }
+            return RetVal<WritableSampleTrackArray>::make_ok(tracks);
+        }
+    }
+
     const auto selectedTracks{ GetPropertiesOfSelected(project) };
     if (!selectedTracks.allSameRate) {
         return make_ret(Err::MismatchedSamplingRatesError);
@@ -410,13 +462,22 @@ muse::Ret Au3Record::leadInRecording()
         return make_ret(Err::LeadInRecordingNoValidClipAtCursor);
     }
 
-    // Find tracks to record into: the selected tracks, or the focused one
+    // daw/main: armed tracks with an input source pick the device for this take
+    if (trackInputs()) {
+        if (const Ret ret = switchToArmedTracksInput(trackInputs()->armedTracks()); !ret) {
+            return ret;
+        }
+    }
+
+    // Find tracks to record into: the armed tracks, the selected tracks, or the focused one
     const RetVal<WritableSampleTrackArray> chosenTracks = chooseRecordingTracks(project);
     if (!chosenTracks.ret) {
+        restoreInputAfterRecording();
         return chosenTracks.ret;
     }
     const WritableSampleTrackArray& tracks = chosenTracks.val;
     if (tracks.empty()) {
+        restoreInputAfterRecording();
         return make_ret(Err::LeadInRecordingNoTracksSelected);
     }
     const double recordingRate = tracks.front()->GetRate();
@@ -492,8 +553,9 @@ muse::Ret Au3Record::leadInRecording()
     }
 
     // Unlike AU3, we do NOT clear tracks — AU4 uses non-destructive recording
-    const TransportSequences transportTracks
+    TransportSequences transportTracks
         = MakeRecordingTransportTracks(Au3TrackList::Get(project), tracks, recordConfiguration()->isOverdubOn(), true);
+    addMidiPlayback(project, transportTracks); // daw/main
 
     selectionController()->resetSelectedClips();
 
@@ -977,4 +1039,78 @@ bool Au3Record::canStopTransport() const
 au::context::IPlaybackStatePtr Au3Record::playbackState() const
 {
     return globalContext()->playbackState();
+}
+
+// daw/main: armed tracks with an input source
+Ret Au3Record::switchToArmedTracksInput(const std::vector<trackedit::TrackId>& armed)
+{
+    if (armed.empty() || !audioDriverController()) {
+        return make_ok();
+    }
+
+    Au3Project& project = projectRef();
+    std::optional<std::string> device;
+    int channels = 0;
+    bool anySource = false;
+    for (const trackedit::TrackId id : armed) {
+        const Au3WaveTrack* track = DomAccessor::findWaveTrack(project, Au3TrackId(id));
+        if (!track) {
+            continue;
+        }
+        const TrackInput input = trackInputs()->trackInput(id);
+        anySource = anySource || input.kind != TrackInputKind::Default;
+        const std::string resolved = trackInputs()->resolvedDevice(input);
+        if (resolved.empty()) {
+            return make_ret(Err::ArmedTrackNoInputDevice);
+        }
+        if (device && *device != resolved) {
+            return make_ret(Err::ArmedTracksDifferentInputs);
+        }
+        device = resolved;
+        channels += static_cast<int>(track->NChannels());
+    }
+    if (!device || !anySource) {
+        return make_ok(); // only plain tracks armed: audio setup decides, as upstream
+    }
+
+    const audio::AudioConfiguration config = audioDriverController()->configuration();
+    const int available = audioDriverController()->inputChannelsAvailable(config.api, audio::AudioDeviceSelection(*device));
+    if (available <= 0) {
+        return make_ret(Err::ArmedTrackNoInputDevice);
+    }
+    const int wantChannels = std::clamp(channels, 1, available);
+
+    const std::string currentDevice = config.inputDevice.value_or(audioDriverController()->systemDefaultInputDevice(config.api));
+    if (currentDevice == *device && config.inputChannels == wantChannels) {
+        return make_ok();
+    }
+
+    if (!m_inputToRestore) {
+        audio::AudioConfigurationChange restore;
+        restore.inputDevice = config.inputDevice;
+        restore.inputChannels = config.inputChannels;
+        m_inputToRestore = restore;
+    }
+
+    audio::AudioConfigurationChange change;
+    change.inputDevice = audio::AudioDeviceSelection(*device);
+    change.inputChannels = wantChannels;
+    if (!audioDriverController()->apply(iocContext(), change).succeeded()) {
+        restoreInputAfterRecording();
+        return make_ret(Err::ArmedTrackInputSwitchFailed);
+    }
+    return make_ok();
+}
+
+void Au3Record::restoreInputAfterRecording()
+{
+    if (!m_inputToRestore || !audioDriverController()) {
+        return;
+    }
+    if (audioEngine()->isBusy()) {
+        return; // still streaming; streamStopped will call again
+    }
+    const audio::AudioConfigurationChange restore = *m_inputToRestore;
+    m_inputToRestore.reset();
+    audioDriverController()->apply(iocContext(), restore);
 }

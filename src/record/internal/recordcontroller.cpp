@@ -3,9 +3,12 @@
 */
 #include "recordcontroller.h"
 
+#include <algorithm>
+
 #include "framework/global/translation.h"
 
 #include "../recordcommands.h"
+#include "miditrack/miditrackcommands.h" // daw/main
 
 using namespace muse;
 using namespace au::record;
@@ -26,6 +29,9 @@ void RecordController::init()
     cd->onRequest(this, RECORD_TIMED_RECORDING_COMMAND, [this]() { return timedRecordingScenario()->openSetup(); });
     cd->onRequest(this, RECORD_TOGGLE_SOUND_ACTIVATED_RECORDING_COMMAND, [this]() { return toggleSoundActivatedRecording(); });
     cd->onRequest(this, RECORD_SET_SOUND_ACTIVATION_LEVEL_COMMAND, [this]() { return openSoundActivationLevelDialog(); });
+    // daw/main
+    cd->onRequest(this, RECORD_NEW_MICROPHONE_TRACK_COMMAND, [this]() { return newInputTrack(TrackInputKind::Microphone); });
+    cd->onRequest(this, RECORD_NEW_DESKTOP_TRACK_COMMAND, [this]() { return newInputTrack(TrackInputKind::Desktop); });
 
     playbackController()->isPlayingChanged().onNotify(this, [this]() {
         m_isRecordAllowedChanged.notify();
@@ -99,7 +105,64 @@ Ret RecordController::toggleRecord(bool onNewTrack)
         return stop();
     }
 
+    // daw/main: only MIDI tracks armed: a MIDI take (the song plays, nothing is recorded from the
+    // audio input). The miditrack module records it and stops it on the next Record.
+    if (trackInputs() && trackInputs()->armedTracks().empty() && !trackInputs()->armedNonAudioTracks().empty()) {
+        commandDispatcher()->dispatch(miditrack::MIDITRACK_RECORD_TAKE_COMMAND);
+        return make_ok();
+    }
+
+    // daw/main: armed tracks win over "record on new track"
+    if (onNewTrack && trackInputs() && !trackInputs()->armedTracks().empty()) {
+        onNewTrack = false;
+    }
+
     return onNewTrack ? startWithNewTrack() : start();
+}
+
+// daw/main: a mono track for a microphone, or a stereo track for desktop audio, armed and ready
+Ret RecordController::newInputTrack(TrackInputKind kind)
+{
+    auto project = globalContext()->currentTrackeditProject();
+    if (!project || !trackInputs()) {
+        return make_ret(Ret::Code::InternalError);
+    }
+
+    const bool desktop = kind == TrackInputKind::Desktop;
+    const auto before = project->trackIdList();
+    const bool created = desktop ? trackeditInteraction()->newStereoTrack() : trackeditInteraction()->newMonoTrack();
+    if (!created) {
+        return make_ret(Ret::Code::InternalError);
+    }
+
+    trackedit::TrackId newTrack = trackedit::INVALID_TRACK;
+    for (const trackedit::TrackId id : project->trackIdList()) {
+        if (std::find(before.begin(), before.end(), id) == before.end()) {
+            newTrack = id;
+        }
+    }
+    if (newTrack == trackedit::INVALID_TRACK) {
+        return make_ret(Ret::Code::InternalError);
+    }
+
+    trackInputs()->setTrackInput(newTrack, TrackInput { kind, std::string() });
+    trackInputs()->setArmed(newTrack, true);
+    trackeditInteraction()->changeTrackTitle(newTrack, desktop
+                                             //: Default name of a new track that records desktop (system) audio
+                                             ? muse::mtrc("record", "Desktop audio")
+                                             //: Default name of a new track that records from a microphone
+                                             : muse::mtrc("record", "Microphone"));
+
+    if (trackInputs()->resolvedDevice(TrackInput { kind, std::string() }).empty()) {
+        interactive()->warning(desktop
+                               ? muse::trc("record", "No desktop audio device found")
+                               : muse::trc("record", "No microphone found"),
+                               desktop
+                               ? muse::trc("record", "Desktop audio capture needs the Windows WASAPI audio host. "
+                                                     "Choose it in audio setup, then pick the device in the track header.")
+                               : muse::trc("record", "Connect a microphone; the track will use it automatically."));
+    }
+    return make_ok();
 }
 
 Ret RecordController::recordOnNewTrack()

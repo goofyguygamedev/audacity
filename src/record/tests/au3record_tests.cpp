@@ -21,6 +21,7 @@
 #include "au3audio/tests/mocks/audioenginemock.h"
 #include "playback/tests/mocks/playbackconfigurationmock.h"
 #include "audio/tests/mocks/audiodrivercontrollermock.h"
+#include "mocks/recordtrackinputsmock.h" // daw/main
 #include "mocks/recordconfigurationmock.h"
 
 #include "au3wrap/internal/au3project.h"
@@ -84,6 +85,7 @@ public:
         m_record->recordConfiguration.set(m_recordConfiguration);
         m_record->audioDriverController.set(m_audioDriverController);
         m_record->playbackConfiguration.set(m_playbackConfiguration);
+        m_record->trackInputs.set(std::make_shared<::testing::NiceMock<RecordTrackInputsMock> >()); // daw/main
 
         ON_CALL(*m_globalContext, currentProject())
         .WillByDefault(Return(m_currentProject));
