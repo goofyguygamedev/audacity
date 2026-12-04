@@ -14,6 +14,7 @@
 #include "trackedit/tests/mocks/tracksinteractionmock.h"
 #include "trackedit/tests/mocks/tracknavigationcontrollermock.h"
 #include "audio/tests/mocks/audiodrivercontrollermock.h"
+#include "trackedit/tests/mocks/trackeditprojectmock.h" // daw/main
 
 #include "mocks/recordtrackinputsmock.h" // daw/main
 #include "mocks/recordmock.h"
@@ -52,7 +53,8 @@ public:
         m_controller->tracksInteraction.set(m_tracksInteraction);
         m_controller->trackNavigationController.set(m_trackNavigationController);
         m_controller->audioDriverController.set(m_audioDriverController);
-        m_controller->trackInputs.set(std::make_shared<::testing::NiceMock<RecordTrackInputsMock> >()); // daw/main
+        m_trackInputs = std::make_shared<::testing::NiceMock<RecordTrackInputsMock> >(); // daw/main
+        m_controller->trackInputs.set(m_trackInputs);
 
         audio::AudioConfiguration audioConfiguration;
         audioConfiguration.inputChannels = 2;
@@ -107,6 +109,23 @@ public:
     std::shared_ptr<trackedit::TracksInteractionMock> m_tracksInteraction;
     std::shared_ptr<trackedit::TrackNavigationControllerMock> m_trackNavigationController;
     std::shared_ptr<audio::AudioDriverControllerMock> m_audioDriverController;
+    std::shared_ptr<RecordTrackInputsMock> m_trackInputs; // daw/main
+
+    // daw/main: a project with an audio track (1) and a MIDI track (2)
+    void givenAudioAndMidiTracks()
+    {
+        auto project = std::make_shared<NiceMock<trackedit::TrackeditProjectMock> >();
+        trackedit::Track audio;
+        audio.id = 1;
+        audio.type = trackedit::TrackType::Mono;
+        trackedit::Track midi;
+        midi.id = 2;
+        midi.type = trackedit::TrackType::Midi;
+        ON_CALL(*project, trackList()).WillByDefault(Return(std::vector<trackedit::Track> { audio, midi }));
+        ON_CALL(*m_globalContext, currentTrackeditProject()).WillByDefault(Return(project));
+        m_project = project;
+    }
+    trackedit::ITrackeditProjectPtr m_project;
 };
 
 TEST_F(RecordControllerTests, LeadInRecordingStartsFromPlayheadNotSelectionStart)
@@ -281,5 +300,41 @@ TEST_F(RecordControllerTests, SecondChoiceDoesTheOppositeOfRecord)
 
     //! [WHEN] The second choice (Shift+R or Shift+click) is triggered
     toggleRecordSecondChoice();
+}
+}
+
+namespace au::record {
+// daw/main: Record with nothing armed records into the highlighted MIDI track, not a new audio track
+TEST_F(RecordControllerTests, RecordArmsTheFocusedMidiTrackWhenNothingIsArmed)
+{
+    givenAudioAndMidiTracks();
+    ON_CALL(*m_trackNavigationController, focusedTrack()).WillByDefault(Return(trackedit::TrackId(2)));
+
+    EXPECT_CALL(*m_trackInputs, setArmed(trackedit::TrackId(2), true)).Times(1);
+
+    toggleRecord();
+}
+
+TEST_F(RecordControllerTests, RecordDoesNotArmMidiWhenAnAudioTrackHasTheFocus)
+{
+    givenAudioAndMidiTracks();
+    ON_CALL(*m_trackNavigationController, focusedTrack()).WillByDefault(Return(trackedit::TrackId(1)));
+    ON_CALL(*m_selectionController, selectedTracks()).WillByDefault(Return(trackedit::TrackIdList { 2 }));
+
+    EXPECT_CALL(*m_trackInputs, setArmed(_, _)).Times(0);
+    EXPECT_CALL(*m_record, start()).WillOnce(Return(muse::make_ok()));
+
+    toggleRecord();
+}
+
+TEST_F(RecordControllerTests, RecordArmsTheSelectedMidiTrackWithoutFocus)
+{
+    givenAudioAndMidiTracks();
+    ON_CALL(*m_trackNavigationController, focusedTrack()).WillByDefault(Return(trackedit::INVALID_TRACK));
+    ON_CALL(*m_selectionController, selectedTracks()).WillByDefault(Return(trackedit::TrackIdList { 2 }));
+
+    EXPECT_CALL(*m_trackInputs, setArmed(trackedit::TrackId(2), true)).Times(1);
+
+    toggleRecord();
 }
 }

@@ -85,6 +85,7 @@ private:
     muse::Ret toggleRecord();
     muse::Ret toggleRecordSecondChoice();
     muse::Ret toggleRecord(bool onNewTrack);
+    trackedit::TrackId implicitMidiRecordingTrack() const; // daw/main
     muse::Ret recordOnNewTrack();
     muse::Ret newInputTrack(TrackInputKind kind); // daw/main
     muse::Ret start();

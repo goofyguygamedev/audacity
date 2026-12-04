@@ -9,6 +9,7 @@
 
 #include "../recordcommands.h"
 #include "miditrack/miditrackcommands.h" // daw/main
+#include "trackedit/itrackeditproject.h" // daw/main
 
 using namespace muse;
 using namespace au::record;
@@ -105,6 +106,15 @@ Ret RecordController::toggleRecord(bool onNewTrack)
         return stop();
     }
 
+    // daw/main: nothing armed and the highlighted track is a MIDI track: arm it, so Record
+    // records into it instead of adding a new audio track
+    if (trackInputs() && trackInputs()->armedTracks().empty() && trackInputs()->armedNonAudioTracks().empty()) {
+        const trackedit::TrackId midiTrack = implicitMidiRecordingTrack();
+        if (midiTrack != trackedit::INVALID_TRACK) {
+            trackInputs()->setArmed(midiTrack, true);
+        }
+    }
+
     // daw/main: only MIDI tracks armed: a MIDI take (the song plays, nothing is recorded from the
     // audio input). The miditrack module records it and stops it on the next Record.
     if (trackInputs() && trackInputs()->armedTracks().empty() && !trackInputs()->armedNonAudioTracks().empty()) {
@@ -118,6 +128,43 @@ Ret RecordController::toggleRecord(bool onNewTrack)
     }
 
     return onNewTrack ? startWithNewTrack() : start();
+}
+
+// daw/main: the focused track if it is a MIDI track; with no focus, the selected MIDI track when no
+// audio track is selected too. INVALID_TRACK otherwise.
+au::trackedit::TrackId RecordController::implicitMidiRecordingTrack() const
+{
+    const auto project = globalContext() ? globalContext()->currentTrackeditProject() : nullptr;
+    if (!project) {
+        return trackedit::INVALID_TRACK;
+    }
+    const std::vector<trackedit::Track> tracks = project->trackList();
+    const auto typeOf = [&tracks](trackedit::TrackId id) {
+        const auto it = std::find_if(tracks.begin(), tracks.end(), [id](const trackedit::Track& t) { return t.id == id; });
+        return it == tracks.end() ? trackedit::TrackType::Undefined : it->type;
+    };
+
+    const trackedit::TrackId focused = trackNavigationController() ? trackNavigationController()->focusedTrack()
+                                       : trackedit::INVALID_TRACK;
+    const trackedit::TrackType focusedType = typeOf(focused);
+    if (focusedType == trackedit::TrackType::Midi) {
+        return focused;
+    }
+    if (focusedType != trackedit::TrackType::Undefined) {
+        return trackedit::INVALID_TRACK; // an audio or label track has the focus
+    }
+
+    trackedit::TrackId midi = trackedit::INVALID_TRACK;
+    for (const trackedit::TrackId id : selectionController()->selectedTracks()) {
+        const trackedit::TrackType type = typeOf(id);
+        if (type == trackedit::TrackType::Mono || type == trackedit::TrackType::Stereo) {
+            return trackedit::INVALID_TRACK;
+        }
+        if (type == trackedit::TrackType::Midi && midi == trackedit::INVALID_TRACK) {
+            midi = id;
+        }
+    }
+    return midi;
 }
 
 // daw/main: a mono track for a microphone, or a stereo track for desktop audio, armed and ready
