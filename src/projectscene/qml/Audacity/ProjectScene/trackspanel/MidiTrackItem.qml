@@ -51,10 +51,28 @@ TrackItem {
 
             implicitHeight: Math.min(controlsColumn.implicitHeight, available)
 
+            //! The track height that shows every control without scrolling: the default height of MIDI
+            //! tracks (a new track, reset and expand use it)
+            readonly property int fullHeight: Math.ceil(topInTrack + controlsColumn.implicitHeight + 8)
+            onFullHeightChanged: reportFullHeight()
+
             function measure() {
                 topInTrack = scrollZone.mapToItem(root, 0, 0).y
+                reportFullHeight()
+            }
+            function reportFullHeight() {
+                if (topInTrack > 0 && controlsColumn.implicitHeight > 0 && !root.collapsed) {
+                    root.trackViewState.setHeaderContentHeight(fullHeight)
+                }
             }
             Component.onCompleted: Qt.callLater(measure)
+
+            Connections {
+                target: root
+                function onCollapsedChanged() {
+                    Qt.callLater(scrollZone.measure)
+                }
+            }
 
             opacity: root.collapsed ? 0 : 1
             visible: opacity !== 0

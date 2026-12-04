@@ -140,6 +140,7 @@ public:
 
     int trackDefaultHeight() const override;
     int trackDefaultHeight(const trackedit::TrackId& trackId) const override;
+    void setTrackHeaderContentHeight(const trackedit::TrackId& trackId, int height) override;
     int trackMinHeight() const override;
     void collapseTrack(const trackedit::TrackId& trackId) override;
     void expandTrack(const trackedit::TrackId& trackId) override;
@@ -181,6 +182,7 @@ private:
     int m_tracksViewportHeight = 0;
 
     mutable std::map<trackedit::TrackId, TrackData> m_tracks;
+    std::map<trackedit::TrackType, int> m_headerContentHeights; // daw/main: see setTrackHeaderContentHeight
     muse::ValCh<Snap> m_snap;
 
     muse::ValCh<bool> m_clipGainAutomationEnabled;

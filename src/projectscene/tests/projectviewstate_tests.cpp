@@ -406,6 +406,34 @@ TEST_F(ProjectViewStateTests, TrackDefaultHeight_IsShorterForLabelTracks)
     EXPECT_EQ(m_projectViewState->trackDefaultHeight(tracks[1]), m_projectViewState->trackDefaultHeight());
 }
 
+// daw/main: the MIDI header measures the height it needs; untouched MIDI tracks follow it
+TEST_F(ProjectViewStateTests, TrackHeaderContentHeight_BecomesTheMidiDefaultAndUntouchedTracksFollow)
+{
+    const trackedit::TrackIdList tracks = getAllTracks();
+    ASSERT_EQ(tracks.size(), 2) << "Expecting 2 tracks in test.aup4";
+
+    for (const trackedit::TrackId id : tracks) {
+        trackedit::Track midi;
+        midi.id = id;
+        midi.type = trackedit::TrackType::Midi;
+        ON_CALL(*m_trackeditProjectMock, track(id)).WillByDefault(Return(midi));
+    }
+    const int oldDefault = m_projectViewState->trackDefaultHeight(tracks[0]);
+    m_projectViewState->setTrackHeight(tracks[0], oldDefault); // as a new track
+    m_projectViewState->setTrackHeight(tracks[1], 400);        // the user resized it
+
+    m_projectViewState->setTrackHeaderContentHeight(tracks[0], 520);
+
+    EXPECT_EQ(m_projectViewState->trackDefaultHeight(tracks[0]), 520);
+    EXPECT_EQ(m_projectViewState->trackHeight(tracks[0]).val, 520);
+    EXPECT_EQ(m_projectViewState->trackHeight(tracks[1]).val, 400);
+
+    // Expand after a collapse that had no height to restore uses the measured default
+    m_projectViewState->setTrackHeight(tracks[1], 50);
+    m_projectViewState->expandTrack(tracks[1]);
+    EXPECT_EQ(m_projectViewState->trackHeight(tracks[1]).val, 520);
+}
+
 TEST_F(ProjectViewStateTests, UpdateItemsBoundaries_IncludesTheSnappableFadeEnds)
 {
     using namespace trackedit;

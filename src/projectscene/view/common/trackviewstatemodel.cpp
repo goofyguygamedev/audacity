@@ -115,6 +115,14 @@ void TrackViewStateModel::resetTrackHeight()
     }
 }
 
+void TrackViewStateModel::setHeaderContentHeight(int height)
+{
+    IProjectViewStatePtr vs = viewState();
+    if (vs && m_trackId != -1) {
+        vs->setTrackHeaderContentHeight(m_trackId, height);
+    }
+}
+
 void TrackViewStateModel::changeChannelHeightRatio(double ratio)
 {
     IProjectViewStatePtr vs = viewState();
