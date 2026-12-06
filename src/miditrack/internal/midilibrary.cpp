@@ -163,17 +163,15 @@ std::vector<MidiPattern> MidiLibrary::patterns() const
         QDirIterator it(root, { "*.mid", "*.midi" }, QDir::Files, QDirIterator::Subdirectories);
         while (it.hasNext()) {
             const QFileInfo fi(it.next());
-            QString category = QDir(root).relativeFilePath(fi.absolutePath());
-            if (category == ".") {
+            auto [category, kind] = splitPatternFolder(QDir(root).relativeFilePath(fi.absolutePath()).toStdString());
+            if (category.empty()) {
                 //: Pattern library category for patterns that are not in a sub-folder
-                category = muse::qtrc("miditrack", "Other");
+                category = muse::trc("miditrack", "Other");
             }
-            result.push_back({ category.toStdString(), patternDisplayName(fi.fileName().toStdString()),
+            result.push_back({ category, kind, patternDisplayName(fi.fileName().toStdString()),
                                fi.absoluteFilePath().toStdString() });
         }
     }
-    std::sort(result.begin(), result.end(), [](const MidiPattern& a, const MidiPattern& b) {
-        return a.category != b.category ? a.category < b.category : a.path < b.path;
-    });
+    sortPatterns(result);
     return result;
 }

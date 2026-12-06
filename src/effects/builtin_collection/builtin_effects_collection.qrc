@@ -6,6 +6,7 @@
         <file>qml/Audacity/BuiltinEffectsCollection/ParameterKnob.qml</file>
         <file>qml/Audacity/BuiltinEffectsCollection/BigParameterKnob.qml</file>
         <file>qml/Audacity/BuiltinEffectsCollection/SettingKnob.qml</file>
+        <file>qml/Audacity/BuiltinEffectsCollection/KnobsEffectPanel.qml</file>
 
         <file>amplify/AmplifyView.qml</file>
         <file>autoduck/AutoDuckView.qml</file>
@@ -41,6 +42,16 @@
         <file>slidingstretch/SlidingStretchTempoControls.qml</file>
         <file>slidingstretch/SlidingStretchPitchControls.qml</file>
         <file>reverb/ReverbView.qml</file>
+        <file>distortion/DistortionView.qml</file>
+        <file>delay/DelayView.qml</file>
+        <file>bitcrusher/BitcrusherView.qml</file>
+        <file>fuzz/FuzzView.qml</file>
+        <file>envelopefilter/EnvelopeFilterView.qml</file>
+        <file>envelopefilter/EnvelopeFilterGraph.qml</file>
+        <file>gate/GateView.qml</file>
+        <file>gate/GateMeter.qml</file>
+        <file>orbit/OrbitView.qml</file>
+        <file>orbit/OrbitView3D.qml</file>
         <file>basstreble/BassTrebleView.qml</file>
         <file>paulstretch/PaulstretchView.qml</file>
         <file>noisegen/NoiseView.qml</file>

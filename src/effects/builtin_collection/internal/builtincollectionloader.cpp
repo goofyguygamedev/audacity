@@ -43,6 +43,20 @@
 #include "tonegen/toneeffect.h"
 #include "reverb/reverbeffect.h"
 #include "reverb/reverbviewmodel.h"
+#include "distortion/distortioneffect.h"
+#include "distortion/distortionviewmodel.h"
+#include "delay/delayeffect.h"
+#include "delay/delayviewmodel.h"
+#include "bitcrusher/bitcrushereffect.h"
+#include "bitcrusher/bitcrusherviewmodel.h"
+#include "fuzz/fuzzeffect.h"
+#include "fuzz/fuzzviewmodel.h"
+#include "envelopefilter/envelopefiltereffect.h"
+#include "envelopefilter/envelopefilterviewmodel.h"
+#include "gate/gateeffect.h"
+#include "gate/gateviewmodel.h"
+#include "orbit/orbiteffect.h"
+#include "orbit/orbitviewmodel.h"
 #include "basstreble/basstrebleeffect.h"
 #include "basstreble/basstrebleviewmodel.h"
 #include "paulstretch/paulstretcheffect.h"
@@ -101,6 +115,14 @@ void BuiltinCollectionLoader::preInit()
     static BuiltinEffectsModule::Registration< ChirpEffect > regChirp;
     static BuiltinEffectsModule::Registration< ToneEffect > regTone;
     static BuiltinEffectsModule::Registration< ReverbEffect > regReverb;
+    // daw/main
+    static BuiltinEffectsModule::Registration< DistortionEffect > regDistortion;
+    static BuiltinEffectsModule::Registration< DelayEffect > regDelay;
+    static BuiltinEffectsModule::Registration< BitcrusherEffect > regBitcrusher;
+    static BuiltinEffectsModule::Registration< FuzzEffect > regFuzz;
+    static BuiltinEffectsModule::Registration< EnvelopeFilterEffect > regEnvelopeFilter;
+    static BuiltinEffectsModule::Registration< GateEffect > regGate;
+    static BuiltinEffectsModule::Registration< OrbitEffect > regOrbit;
     static BuiltinEffectsModule::Registration< BassTrebleEffect > regBassTreble;
     static BuiltinEffectsModule::Registration< PaulstretchEffect > regPaulstretch;
     static BuiltinEffectsModule::Registration< SilenceGenerator > regSilence;
@@ -165,6 +187,22 @@ void BuiltinCollectionLoader::init()
 
     REGISTER_AUDACITY_EFFECTS_SINGLETON_TYPE(ReverbViewModelFactory);
     regView(ReverbEffect::Symbol, u"qrc:/reverb/ReverbView.qml");
+
+    // daw/main
+    REGISTER_AUDACITY_EFFECTS_SINGLETON_TYPE(DistortionViewModelFactory);
+    regView(DistortionEffect::Symbol, u"qrc:/distortion/DistortionView.qml");
+    REGISTER_AUDACITY_EFFECTS_SINGLETON_TYPE(DelayViewModelFactory);
+    regView(DelayEffect::Symbol, u"qrc:/delay/DelayView.qml");
+    REGISTER_AUDACITY_EFFECTS_SINGLETON_TYPE(BitcrusherViewModelFactory);
+    regView(BitcrusherEffect::Symbol, u"qrc:/bitcrusher/BitcrusherView.qml");
+    REGISTER_AUDACITY_EFFECTS_SINGLETON_TYPE(FuzzViewModelFactory);
+    regView(FuzzEffect::Symbol, u"qrc:/fuzz/FuzzView.qml");
+    REGISTER_AUDACITY_EFFECTS_SINGLETON_TYPE(EnvelopeFilterViewModelFactory);
+    regView(EnvelopeFilterEffect::Symbol, u"qrc:/envelopefilter/EnvelopeFilterView.qml");
+    REGISTER_AUDACITY_EFFECTS_SINGLETON_TYPE(GateViewModelFactory);
+    regView(GateEffect::Symbol, u"qrc:/gate/GateView.qml");
+    REGISTER_AUDACITY_EFFECTS_SINGLETON_TYPE(OrbitViewModelFactory);
+    regView(OrbitEffect::Symbol, u"qrc:/orbit/OrbitView.qml");
 
     REGISTER_AUDACITY_EFFECTS_SINGLETON_TYPE(BassTrebleViewModelFactory);
     regView(BassTrebleEffect::Symbol, u"qrc:/basstreble/BassTrebleView.qml");

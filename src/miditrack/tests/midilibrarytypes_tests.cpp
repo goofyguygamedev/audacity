@@ -58,3 +58,113 @@ TEST(MidiLibrary, PatternNamesFromFileNames)
     EXPECT_EQ(patternDisplayName("bass_line.midi"), "Bass line");
     EXPECT_EQ(patternDisplayName("Arp up.mid"), "Arp up");
 }
+
+// ---- pattern categories (genre / kind)
+
+TEST(MidiLibrary, SplitsPatternFoldersIntoGenreAndKind)
+{
+    EXPECT_EQ(splitPatternFolder("House & EDM/Drums"), std::make_pair(std::string("House & EDM"), std::string("Drums")));
+    EXPECT_EQ(splitPatternFolder("Jazz\\Bass"), std::make_pair(std::string("Jazz"), std::string("Bass")));
+    EXPECT_EQ(splitPatternFolder("Drums"), std::make_pair(std::string("Drums"), std::string()));
+    EXPECT_EQ(splitPatternFolder("."), std::make_pair(std::string(), std::string()));
+    EXPECT_EQ(splitPatternFolder(""), std::make_pair(std::string(), std::string()));
+    // Deeper folders keep the first two levels
+    EXPECT_EQ(splitPatternFolder("Mine/Chords/Old"), std::make_pair(std::string("Mine"), std::string("Chords")));
+}
+
+TEST(MidiLibrary, DrumPatternsAreFoundByKindOrOldStyleCategory)
+{
+    EXPECT_TRUE(isDrumPattern({ "Rock", "Drums", "Beat", "" }));
+    EXPECT_TRUE(isDrumPattern({ "Drums", "", "Beat", "" })); // a user's <Patterns>/Drums folder
+    EXPECT_FALSE(isDrumPattern({ "Rock", "Bass", "Line", "" }));
+    EXPECT_FALSE(isDrumPattern({ "Drum & Bass", "Chords", "Pads", "" }));
+}
+
+TEST(MidiLibrary, SortsPatternsByGenreThenKind)
+{
+    std::vector<MidiPattern> patterns {
+        { "Rock", "Melodies", "Riff", "r/m/01.mid" },
+        { "jazz", "Chords", "ii-V-I", "j/c/01.mid" },
+        { "Rock", "Drums", "Beat 2", "r/d/02.mid" },
+        { "Rock", "Bass", "Root", "r/b/01.mid" },
+        { "Rock", "Drums", "Beat 1", "r/d/01.mid" },
+        { "Rock", "Extras", "Odd", "r/x/01.mid" },
+        { "Rock", "", "Loose", "r/01.mid" },
+        { "Ambient & Cinematic", "Arpeggios", "Arp", "a/a/01.mid" },
+    };
+    sortPatterns(patterns);
+    std::vector<std::string> names;
+    for (const auto& p : patterns) {
+        names.push_back(p.name);
+    }
+    EXPECT_EQ(names, (std::vector<std::string> { "Arp", "ii-V-I", "Loose", "Beat 1", "Beat 2", "Root", "Riff", "Odd" }));
+
+    const auto groups = groupPatterns(patterns);
+    ASSERT_EQ(groups.size(), 3u);
+    EXPECT_EQ(groups[0].category, "Ambient & Cinematic");
+    EXPECT_EQ(groups[1].category, "jazz");
+    EXPECT_EQ(groups[2].category, "Rock");
+    EXPECT_EQ(groups[2].patterns, (std::vector<size_t> { 2, 3, 4, 5, 6, 7 }));
+}
+
+TEST(MidiLibrary, KindOrder)
+{
+    EXPECT_LT(patternKindOrder("Drums"), patternKindOrder("bass"));
+    EXPECT_LT(patternKindOrder("Bass"), patternKindOrder("Chords"));
+    EXPECT_LT(patternKindOrder("Chords"), patternKindOrder("Melodies"));
+    EXPECT_LT(patternKindOrder("Melodies"), patternKindOrder("Arpeggios"));
+    EXPECT_LT(patternKindOrder("Arpeggios"), patternKindOrder("Something else"));
+    EXPECT_LT(patternKindOrder(""), patternKindOrder("Drums"));
+}
+
+// ---- instrument families
+
+TEST(MidiLibrary, ProgramsMapToGeneralMidiFamiliesInBlocksOfEight)
+{
+    EXPECT_EQ(instrumentFamily(0, 0), InstrumentFamily::Piano);
+    EXPECT_EQ(instrumentFamily(0, 7), InstrumentFamily::Piano);
+    EXPECT_EQ(instrumentFamily(0, 8), InstrumentFamily::ChromaticPercussion);
+    EXPECT_EQ(instrumentFamily(0, 16), InstrumentFamily::Organ);
+    EXPECT_EQ(instrumentFamily(0, 24), InstrumentFamily::Guitar);
+    EXPECT_EQ(instrumentFamily(0, 33), InstrumentFamily::Bass);
+    EXPECT_EQ(instrumentFamily(0, 40), InstrumentFamily::Strings);
+    EXPECT_EQ(instrumentFamily(0, 52), InstrumentFamily::Ensemble);   // choir aahs
+    EXPECT_EQ(instrumentFamily(0, 56), InstrumentFamily::Brass);
+    EXPECT_EQ(instrumentFamily(0, 65), InstrumentFamily::Reed);       // alto sax
+    EXPECT_EQ(instrumentFamily(0, 73), InstrumentFamily::Pipe);       // flute
+    EXPECT_EQ(instrumentFamily(0, 80), InstrumentFamily::SynthLead);
+    EXPECT_EQ(instrumentFamily(0, 88), InstrumentFamily::SynthPad);
+    EXPECT_EQ(instrumentFamily(0, 96), InstrumentFamily::SynthEffects);
+    EXPECT_EQ(instrumentFamily(0, 104), InstrumentFamily::Ethnic);
+    EXPECT_EQ(instrumentFamily(0, 112), InstrumentFamily::Percussive);
+    EXPECT_EQ(instrumentFamily(0, 127), InstrumentFamily::SoundEffects);
+    // Variation banks keep the program's family; bank 128 is always a drum kit
+    EXPECT_EQ(instrumentFamily(8, 4), InstrumentFamily::Piano);
+    EXPECT_EQ(instrumentFamily(128, 0), InstrumentFamily::DrumKits);
+    EXPECT_EQ(instrumentFamily(128, 40), InstrumentFamily::DrumKits);
+    // Out-of-range programs are clamped
+    EXPECT_EQ(instrumentFamily(0, -3), InstrumentFamily::Piano);
+    EXPECT_EQ(instrumentFamily(0, 300), InstrumentFamily::SoundEffects);
+    EXPECT_EQ(INSTRUMENT_FAMILY_COUNT, 17);
+}
+
+TEST(MidiLibrary, GroupsInstrumentsByFamily)
+{
+    const std::vector<SoundFontInstrument> instruments {
+        { 128, 0, "Standard Kit" },
+        { 0, 33, "Fingered Bass" },
+        { 8, 0, "Piano Variation" },
+        { 0, 1, "Bright Piano" },
+        { 0, 0, "Grand Piano" },
+        { 0, 32, "Acoustic Bass" },
+    };
+    const auto groups = groupInstruments(instruments);
+    ASSERT_EQ(groups.size(), 3u);
+    EXPECT_EQ(groups[0].family, InstrumentFamily::Piano);
+    EXPECT_EQ(groups[0].instruments, (std::vector<size_t> { 4, 2, 3 })); // program, then bank
+    EXPECT_EQ(groups[1].family, InstrumentFamily::Bass);
+    EXPECT_EQ(groups[1].instruments, (std::vector<size_t> { 5, 1 }));
+    EXPECT_EQ(groups[2].family, InstrumentFamily::DrumKits);
+    EXPECT_EQ(groups[2].instruments, (std::vector<size_t> { 0 }));
+    EXPECT_TRUE(groupInstruments({}).empty());
+}

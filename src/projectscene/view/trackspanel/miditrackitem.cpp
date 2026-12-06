@@ -16,14 +16,90 @@ using namespace au::projectscene;
 using namespace au::miditrack;
 
 namespace {
-constexpr int DRUM_BANK = 128;
-constexpr int PATTERN_TITLE_ENTRY = 0;
-constexpr int PATTERN_LOAD_FILE_ENTRY = 1;
-constexpr int PATTERN_FIRST_ENTRY = 2;
+constexpr int DRUM_BANK = au::miditrack::DRUM_KIT_BANK;
+
+// Menu item ids of the pattern and instrument pickers
+const QString LOAD_MIDI_FILE_ID("load-midi-file");
+const QString PATTERN_ID_PREFIX("pattern:");
+const QString INSTRUMENT_ID_PREFIX("instrument:");
 
 QVariantMap entry(const QString& text, const QVariant& value)
 {
     return QVariantMap { { "text", text }, { "value", value } };
+}
+
+QVariantMap menuItem(const QString& id, const QString& title)
+{
+    return QVariantMap { { "id", id }, { "title", title }, { "enabled", true } };
+}
+
+//! The id's number after the prefix, or -1
+int menuItemIndex(const QString& itemId, const QString& prefix)
+{
+    if (!itemId.startsWith(prefix)) {
+        return -1;
+    }
+    bool ok = false;
+    const int index = itemId.mid(prefix.size()).toInt(&ok);
+    return ok ? index : -1;
+}
+
+QString instrumentFamilyName(au::miditrack::InstrumentFamily family)
+{
+    using F = au::miditrack::InstrumentFamily;
+    switch (family) {
+    //: Instrument family (General MIDI) in a MIDI track's instrument picker
+    case F::Piano: return muse::qtrc("projectscene", "Piano");
+    //: Instrument family (General MIDI): celesta, glockenspiel, vibraphone, marimba, bells…
+    case F::ChromaticPercussion: return muse::qtrc("projectscene", "Chromatic Percussion");
+    //: Instrument family (General MIDI)
+    case F::Organ: return muse::qtrc("projectscene", "Organ");
+    //: Instrument family (General MIDI)
+    case F::Guitar: return muse::qtrc("projectscene", "Guitar");
+    //: Instrument family (General MIDI)
+    case F::Bass: return muse::qtrc("projectscene", "Bass");
+    //: Instrument family (General MIDI)
+    case F::Strings: return muse::qtrc("projectscene", "Strings");
+    //: Instrument family (General MIDI): string ensembles, choirs, orchestra hit
+    case F::Ensemble: return muse::qtrc("projectscene", "Ensemble & Choir");
+    //: Instrument family (General MIDI)
+    case F::Brass: return muse::qtrc("projectscene", "Brass");
+    //: Instrument family (General MIDI): saxophones, oboe, bassoon, clarinet
+    case F::Reed: return muse::qtrc("projectscene", "Reed");
+    //: Instrument family (General MIDI): flutes, recorder, pan flute, whistle
+    case F::Pipe: return muse::qtrc("projectscene", "Pipe & Flute");
+    //: Instrument family (General MIDI)
+    case F::SynthLead: return muse::qtrc("projectscene", "Synth Lead");
+    //: Instrument family (General MIDI)
+    case F::SynthPad: return muse::qtrc("projectscene", "Synth Pad");
+    //: Instrument family (General MIDI): synth effects such as rain, soundtrack, crystal
+    case F::SynthEffects: return muse::qtrc("projectscene", "Synth FX");
+    //: Instrument family (General MIDI): sitar, banjo, shamisen, koto, bagpipe…
+    case F::Ethnic: return muse::qtrc("projectscene", "Ethnic");
+    //: Instrument family (General MIDI): tinkle bell, steel drums, woodblock, taiko…
+    case F::Percussive: return muse::qtrc("projectscene", "Percussive");
+    //: Instrument family (General MIDI): guitar fret noise, seashore, bird, telephone…
+    case F::SoundEffects: return muse::qtrc("projectscene", "Sound FX");
+    //: Drum kits (bank 128) in a MIDI track's instrument picker
+    case F::DrumKits: return muse::qtrc("projectscene", "Drum Kits");
+    }
+    return QString();
+}
+
+QString patternKindName(const std::string& kind)
+{
+    const std::string lower = au::miditrack::toLower(kind);
+    //: Kind of a preset MIDI pattern, shown before its name in the pattern picker
+    if (lower == "drums") { return muse::qtrc("projectscene", "Drums"); }
+    //: Kind of a preset MIDI pattern, shown before its name in the pattern picker
+    if (lower == "bass") { return muse::qtrc("projectscene", "Bass"); }
+    //: Kind of a preset MIDI pattern, shown before its name in the pattern picker
+    if (lower == "chords") { return muse::qtrc("projectscene", "Chords"); }
+    //: Kind of a preset MIDI pattern (singular), shown before its name in the pattern picker
+    if (lower == "melodies") { return muse::qtrc("projectscene", "Melody"); }
+    //: Kind of a preset MIDI pattern (singular), shown before its name in the pattern picker
+    if (lower == "arpeggios") { return muse::qtrc("projectscene", "Arpeggio"); }
+    return QString::fromStdString(kind);
 }
 
 QString baseName(const std::string& fileName)
@@ -304,23 +380,48 @@ void MidiTrackItem::loadSoundFontFile()
     midiTrackNotes()->setTrackSound(trackId(), sound);
 }
 
-QVariantList MidiTrackItem::instruments() const
+QVariantList MidiTrackItem::instrumentMenu() const
 {
     QVariantList result;
-    for (size_t i = 0; i < m_instruments.size(); ++i) {
-        const auto& inst = m_instruments[i];
-        const QString name = QString::fromStdString(inst.name);
-        result << entry(inst.bank == DRUM_BANK
-                        //: Instrument dropdown entry for a drum kit; %1 is the kit's name
-                        ? muse::qtrc("projectscene", "Drums: %1").arg(name)
-                        : name,
-                        static_cast<int>(i));
+    const int current = instrumentIndex();
+    for (const InstrumentGroup& group : groupInstruments(m_instruments)) {
+        QVariantList subitems;
+        bool containsCurrent = false;
+        for (const size_t i : group.instruments) {
+            QVariantMap item = menuItem(INSTRUMENT_ID_PREFIX + QString::number(i), QString::fromStdString(m_instruments[i].name));
+            item["selectable"] = true;
+            item["selected"] = static_cast<int>(i) == current;
+            containsCurrent = containsCurrent || static_cast<int>(i) == current;
+            subitems << item;
+        }
+        QVariantMap family = menuItem("family:" + QString::number(static_cast<int>(group.family)), instrumentFamilyName(group.family));
+        family["selectable"] = true;
+        family["selected"] = containsCurrent;
+        family["subitems"] = subitems;
+        result << family;
     }
     if (result.isEmpty()) {
-        //: Instrument dropdown when the SoundFont couldn't be read
-        result << entry(muse::qtrc("projectscene", "No instruments"), -1);
+        //: Instrument picker when the SoundFont couldn't be read
+        QVariantMap none = menuItem("none", muse::qtrc("projectscene", "No instruments"));
+        none["enabled"] = false;
+        result << none;
     }
     return result;
+}
+
+QString MidiTrackItem::instrumentName() const
+{
+    const int index = instrumentIndex();
+    if (index < 0) {
+        //: Instrument picker when the SoundFont couldn't be read
+        return muse::qtrc("projectscene", "No instruments");
+    }
+    const auto& inst = m_instruments[index];
+    const QString name = QString::fromStdString(inst.name);
+    return inst.bank == DRUM_BANK
+           //: Instrument picker of a MIDI track showing a drum kit; %1 is the kit's name
+           ? muse::qtrc("projectscene", "Drums: %1").arg(name)
+           : name;
 }
 
 int MidiTrackItem::instrumentIndex() const
@@ -330,7 +431,12 @@ int MidiTrackItem::instrumentIndex() const
             return static_cast<int>(i);
         }
     }
-    return 0;
+    return m_instruments.empty() ? -1 : 0;
+}
+
+void MidiTrackItem::handleInstrumentMenuItem(const QString& itemId)
+{
+    chooseInstrument(menuItemIndex(itemId, INSTRUMENT_ID_PREFIX));
 }
 
 void MidiTrackItem::chooseInstrument(int index)
@@ -346,31 +452,47 @@ void MidiTrackItem::chooseInstrument(int index)
 
 // ---- patterns
 
-QVariantList MidiTrackItem::patterns() const
+QVariantList MidiTrackItem::patternMenu() const
 {
     QVariantList result;
-    //: Title entry of a MIDI track's pattern dropdown
-    result << entry(muse::qtrc("projectscene", "Add pattern…"), -1);
-    //: Pattern dropdown entry: replace the track's notes with a .mid file
-    result << entry(muse::qtrc("projectscene", "Load MIDI file…"), -2);
-    for (size_t i = 0; i < m_patterns.size(); ++i) {
-        //: Pattern dropdown entry; %1 is the category (Drums, Bass…), %2 the pattern name
-        result << entry(muse::qtrc("projectscene", "%1: %2")
-                        .arg(QString::fromStdString(m_patterns[i].category), QString::fromStdString(m_patterns[i].name)),
-                        static_cast<int>(i));
+    //: Pattern picker entry: replace the track's notes with a .mid file
+    result << menuItem(LOAD_MIDI_FILE_ID, muse::qtrc("projectscene", "Load MIDI file…"));
+    const auto groups = groupPatterns(m_patterns);
+    if (!groups.empty()) {
+        result << QVariantMap(); // separator
+    }
+    for (const PatternGroup& group : groups) {
+        QVariantList subitems;
+        std::string previousKind;
+        for (const size_t i : group.patterns) {
+            const MidiPattern& pattern = m_patterns[i];
+            if (!subitems.isEmpty() && toLower(pattern.kind) != toLower(previousKind)) {
+                subitems << QVariantMap(); // separator between kinds
+            }
+            previousKind = pattern.kind;
+            const QString name = QString::fromStdString(pattern.name);
+            subitems << menuItem(PATTERN_ID_PREFIX + QString::number(i), pattern.kind.empty()
+                                 ? name
+                                 //: Pattern picker entry; %1 is the kind (Drums, Bass, Chords, Melody, Arpeggio), %2 the pattern name
+                                 : muse::qtrc("projectscene", "%1: %2").arg(patternKindName(pattern.kind), name));
+        }
+        QVariantMap genre = menuItem("genre:" + QString::fromStdString(group.category), QString::fromStdString(group.category));
+        genre["subitems"] = subitems;
+        result << genre;
     }
     return result;
 }
 
-void MidiTrackItem::choosePattern(int index)
+void MidiTrackItem::handlePatternMenuItem(const QString& itemId)
 {
-    if (index == PATTERN_LOAD_FILE_ENTRY) {
+    if (itemId == LOAD_MIDI_FILE_ID) {
         loadMidiFile();
-    } else if (index >= PATTERN_FIRST_ENTRY && index - PATTERN_FIRST_ENTRY < static_cast<int>(m_patterns.size())) {
-        insertPattern(m_patterns[index - PATTERN_FIRST_ENTRY]);
+        return;
     }
-    (void)PATTERN_TITLE_ENTRY;
-    emit patternsChanged(); // the dropdown goes back to its title
+    const int index = menuItemIndex(itemId, PATTERN_ID_PREFIX);
+    if (index >= 0 && index < static_cast<int>(m_patterns.size())) {
+        insertPattern(m_patterns[index]);
+    }
 }
 
 void MidiTrackItem::insertPattern(const MidiPattern& pattern)
@@ -379,7 +501,7 @@ void MidiTrackItem::insertPattern(const MidiPattern& pattern)
         return;
     }
     const auto project = globalContext() ? globalContext()->currentTrackeditProject() : nullptr;
-    const bool drums = toLower(pattern.category) == "drums";
+    const bool drums = isDrumPattern(pattern);
     const int transpose = (project && !drums) ? transposeForKey(project->musicalKey()) : 0;
     const double at = playback() && playback()->player() ? playback()->player()->playbackPosition().raw() : 0.0;
 

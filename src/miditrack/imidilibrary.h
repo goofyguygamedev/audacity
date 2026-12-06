@@ -3,7 +3,7 @@
 *
 * daw/main: the sounds (SoundFonts) and preset patterns available to MIDI tracks.
 * Built-in content lives in <app data>/soundfonts and <app data>/patterns; the user's own in
-* <user data>/SoundFonts and <user data>/Patterns (sub-folders become pattern categories).
+* <user data>/SoundFonts and <user data>/Patterns (<Genre>/<Kind> sub-folders become pattern categories).
 */
 #pragma once
 
@@ -17,12 +17,6 @@
 #include "midilibrarytypes.h"
 
 namespace au::miditrack {
-struct SoundFontInstrument {
-    int bank = 0;    //!< 128 = drum kits
-    int program = 0;
-    std::string name;
-};
-
 class IMidiLibrary : MODULE_GLOBAL_INTERFACE
 {
     INTERFACE_ID(IMidiLibrary)

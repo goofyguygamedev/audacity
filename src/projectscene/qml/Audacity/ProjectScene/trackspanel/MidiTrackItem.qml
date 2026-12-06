@@ -226,25 +226,28 @@ TrackItem {
                     RowLayout {
                         Layout.fillWidth: true
 
-                        StyledDropdown {
+                        // A menu with one submenu per genre
+                        DropdownWithTitle {
                             id: patternDropdown
 
                             Layout.fillWidth: true
+                            Layout.preferredHeight: 30
 
-                            model: Boolean(root.item) ? root.item.patterns : []
-                            currentIndex: 0
+                            allowOptionToggle: false
+                            //: Title of a MIDI track's pattern picker
+                            current: qsTrc("projectscene", "Add pattern…")
+                            model: Boolean(root.item) ? root.item.patternMenu : []
 
                             navigation.panel: root.headerNavigationPanel
                             navigation.order: root.extraControlsNavigationStart
                             navigation.enabled: !root.collapsed
-                            //: Accessibility name of a MIDI track's pattern dropdown
-                            navigation.accessible.name: qsTrc("projectscene", "Add pattern")
+                            //: Accessibility name of a MIDI track's pattern picker
+                            dropdownAccessibleName: qsTrc("projectscene", "Add pattern")
 
-                            onActivated: function (index, value) {
+                            onHandleMenuItem: function (itemId) {
                                 if (Boolean(root.item)) {
-                                    root.item.choosePattern(index)
+                                    root.item.handlePatternMenuItem(itemId)
                                 }
-                                currentIndex = 0
                             }
                         }
 
@@ -275,23 +278,26 @@ TrackItem {
                         }
                     }
 
-                    StyledDropdown {
+                    // The instruments in one submenu per family (Piano … Sound FX, Drum Kits)
+                    DropdownWithTitle {
                         id: instrumentDropdown
 
                         Layout.fillWidth: true
+                        Layout.preferredHeight: 30
 
-                        model: Boolean(root.item) ? root.item.instruments : []
-                        currentIndex: Boolean(root.item) ? root.item.instrumentIndex : 0
+                        allowOptionToggle: false
+                        current: Boolean(root.item) ? root.item.instrumentName : ""
+                        model: Boolean(root.item) ? root.item.instrumentMenu : []
 
                         navigation.panel: root.headerNavigationPanel
                         navigation.order: root.headerTrailingControlsNavigationEnd + 2
                         navigation.enabled: visible
-                        //: Accessibility name of a MIDI track's instrument dropdown
-                        navigation.accessible.name: qsTrc("projectscene", "Instrument")
+                        //: Accessibility name of a MIDI track's instrument picker
+                        dropdownAccessibleName: qsTrc("projectscene", "Instrument")
 
-                        onActivated: function (index, value) {
+                        onHandleMenuItem: function (itemId) {
                             if (Boolean(root.item)) {
-                                root.item.chooseInstrument(index)
+                                root.item.handleInstrumentMenuItem(itemId)
                             }
                         }
                     }

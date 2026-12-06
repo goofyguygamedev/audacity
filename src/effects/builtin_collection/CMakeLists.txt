@@ -184,6 +184,46 @@ set(MODULE_SRC
     ${CMAKE_CURRENT_LIST_DIR}/changepitch/changepitcheffect.h
     ${CMAKE_CURRENT_LIST_DIR}/changepitch/changepitchviewmodel.cpp
     ${CMAKE_CURRENT_LIST_DIR}/changepitch/changepitchviewmodel.h
+
+    # daw/main: Distortion is back, plus Delay, Bitcrusher and Fuzz (all usable as track effects)
+    ${CMAKE_CURRENT_LIST_DIR}/common/knobeffectviewmodel.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/common/knobeffectviewmodel.h
+    ${CMAKE_CURRENT_LIST_DIR}/common/simplerealtimeeffect.h
+
+    ${CMAKE_CURRENT_LIST_DIR}/distortion/distortioneffect.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/distortion/distortioneffect.h
+    ${CMAKE_CURRENT_LIST_DIR}/distortion/distortionviewmodel.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/distortion/distortionviewmodel.h
+
+    ${CMAKE_CURRENT_LIST_DIR}/delay/delayeffect.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/delay/delayeffect.h
+    ${CMAKE_CURRENT_LIST_DIR}/delay/delayviewmodel.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/delay/delayviewmodel.h
+
+    ${CMAKE_CURRENT_LIST_DIR}/bitcrusher/bitcrushereffect.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/bitcrusher/bitcrushereffect.h
+    ${CMAKE_CURRENT_LIST_DIR}/bitcrusher/bitcrusherviewmodel.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/bitcrusher/bitcrusherviewmodel.h
+
+    ${CMAKE_CURRENT_LIST_DIR}/fuzz/fuzzeffect.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/fuzz/fuzzeffect.h
+    ${CMAKE_CURRENT_LIST_DIR}/fuzz/fuzzviewmodel.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/fuzz/fuzzviewmodel.h
+
+    ${CMAKE_CURRENT_LIST_DIR}/envelopefilter/envelopefiltereffect.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/envelopefilter/envelopefiltereffect.h
+    ${CMAKE_CURRENT_LIST_DIR}/envelopefilter/envelopefilterviewmodel.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/envelopefilter/envelopefilterviewmodel.h
+
+    ${CMAKE_CURRENT_LIST_DIR}/gate/gateeffect.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/gate/gateeffect.h
+    ${CMAKE_CURRENT_LIST_DIR}/gate/gateviewmodel.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/gate/gateviewmodel.h
+
+    ${CMAKE_CURRENT_LIST_DIR}/orbit/orbiteffect.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/orbit/orbiteffect.h
+    ${CMAKE_CURRENT_LIST_DIR}/orbit/orbitviewmodel.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/orbit/orbitviewmodel.h
     )
 
 # Note: NOTE_TRACK_API would only be needed with USE_MIDI, which AU4 does not enable.
@@ -212,3 +252,8 @@ set(MODULE_LINK_PUBLIC au3-effects au3-builtin-effects)
 set(MODULE_USE_UNITY OFF)
 
 setup_module()
+
+# daw/main: this test folder wasn't hooked up upstream; it now also checks the DSP of the new effects.
+if (AU_BUILD_EFFECTS_TESTS)
+    add_subdirectory(tests)
+endif()

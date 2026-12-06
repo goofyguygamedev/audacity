@@ -6,8 +6,10 @@
 #pragma once
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace au::miditrack {
@@ -17,9 +19,16 @@ struct SoundFontFile {
 };
 
 struct MidiPattern {
-    std::string category; //!< sub-folder name, e.g. "Drums"
+    std::string category; //!< genre: the first sub-folder, e.g. "House & EDM"
+    std::string kind;     //!< the second sub-folder, e.g. "Drums" or "Bass"; empty if there is none
     std::string name;     //!< display name, from the file name
     std::string path;     //!< absolute UTF-8 path of the .mid file
+};
+
+struct SoundFontInstrument {
+    int bank = 0;    //!< 128 = drum kits
+    int program = 0;
+    std::string name;
 };
 
 inline std::string toLower(std::string s)
@@ -104,5 +113,149 @@ inline std::string patternDisplayName(std::string fileName)
         fileName[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(fileName[0])));
     }
     return fileName;
+}
+
+// ---- pattern categories
+
+//! A pattern's folder relative to the library root -> {genre, kind}:
+//! "House & EDM/Drums" -> {"House & EDM", "Drums"}; "Drums" -> {"Drums", ""}; "" -> {"", ""}.
+//! Deeper folders keep only the first two levels.
+inline std::pair<std::string, std::string> splitPatternFolder(const std::string& relativeDir)
+{
+    std::vector<std::string> parts;
+    std::string current;
+    for (const char c : relativeDir) {
+        if (c == '/' || c == '\\') {
+            if (!current.empty() && current != ".") {
+                parts.push_back(current);
+            }
+            current.clear();
+        } else {
+            current += c;
+        }
+    }
+    if (!current.empty() && current != ".") {
+        parts.push_back(current);
+    }
+    return { parts.size() > 0 ? parts[0] : std::string(), parts.size() > 1 ? parts[1] : std::string() };
+}
+
+//! Drum patterns switch the track to a drum kit: anything in a "Drums" folder
+inline bool isDrumPattern(const MidiPattern& pattern)
+{
+    return toLower(pattern.kind) == "drums" || toLower(pattern.category) == "drums";
+}
+
+//! The order of the kinds inside a genre; unknown kinds come last
+inline int patternKindOrder(const std::string& kind)
+{
+    static const std::array<const char*, 5> order { "drums", "bass", "chords", "melodies", "arpeggios" };
+    const std::string lower = toLower(kind);
+    for (size_t i = 0; i < order.size(); ++i) {
+        if (lower == order[i]) {
+            return static_cast<int>(i);
+        }
+    }
+    return lower.empty() ? -1 : static_cast<int>(order.size());
+}
+
+//! Genres alphabetically (case-insensitive), then kind order, then the kind's name, then the path
+inline void sortPatterns(std::vector<MidiPattern>& patterns)
+{
+    std::stable_sort(patterns.begin(), patterns.end(), [](const MidiPattern& a, const MidiPattern& b) {
+        const std::string ca = toLower(a.category), cb = toLower(b.category);
+        if (ca != cb) {
+            return ca < cb;
+        }
+        const int ka = patternKindOrder(a.kind), kb = patternKindOrder(b.kind);
+        if (ka != kb) {
+            return ka < kb;
+        }
+        if (toLower(a.kind) != toLower(b.kind)) {
+            return toLower(a.kind) < toLower(b.kind);
+        }
+        return toLower(a.path) < toLower(b.path);
+    });
+}
+
+struct PatternGroup {
+    std::string category;
+    std::vector<size_t> patterns; //!< indices into the list given to groupPatterns
+};
+
+//! Consecutive patterns of the same genre (case-insensitive) form one group; sort first
+inline std::vector<PatternGroup> groupPatterns(const std::vector<MidiPattern>& patterns)
+{
+    std::vector<PatternGroup> groups;
+    for (size_t i = 0; i < patterns.size(); ++i) {
+        if (groups.empty() || toLower(groups.back().category) != toLower(patterns[i].category)) {
+            groups.push_back({ patterns[i].category, {} });
+        }
+        groups.back().patterns.push_back(i);
+    }
+    return groups;
+}
+
+// ---- instrument families
+
+constexpr int DRUM_KIT_BANK = 128;
+
+//! General MIDI families: programs in blocks of 8, then the drum kits (bank 128)
+enum class InstrumentFamily {
+    Piano = 0,
+    ChromaticPercussion,
+    Organ,
+    Guitar,
+    Bass,
+    Strings,
+    Ensemble,
+    Brass,
+    Reed,
+    Pipe,
+    SynthLead,
+    SynthPad,
+    SynthEffects,
+    Ethnic,
+    Percussive,
+    SoundEffects,
+    DrumKits,
+};
+
+constexpr int INSTRUMENT_FAMILY_COUNT = static_cast<int>(InstrumentFamily::DrumKits) + 1;
+
+inline InstrumentFamily instrumentFamily(int bank, int program)
+{
+    if (bank == DRUM_KIT_BANK) {
+        return InstrumentFamily::DrumKits;
+    }
+    return static_cast<InstrumentFamily>(std::clamp(program, 0, 127) / 8);
+}
+
+struct InstrumentGroup {
+    InstrumentFamily family = InstrumentFamily::Piano;
+    std::vector<size_t> instruments; //!< indices into the list given to groupInstruments
+};
+
+//! The families that have presets, in General MIDI order; inside a family by program, then bank
+inline std::vector<InstrumentGroup> groupInstruments(const std::vector<SoundFontInstrument>& instruments)
+{
+    std::vector<InstrumentGroup> groups;
+    for (int f = 0; f < INSTRUMENT_FAMILY_COUNT; ++f) {
+        InstrumentGroup group { static_cast<InstrumentFamily>(f), {} };
+        for (size_t i = 0; i < instruments.size(); ++i) {
+            if (instrumentFamily(instruments[i].bank, instruments[i].program) == group.family) {
+                group.instruments.push_back(i);
+            }
+        }
+        std::stable_sort(group.instruments.begin(), group.instruments.end(), [&](size_t a, size_t b) {
+            const auto& ia = instruments[a];
+            const auto& ib = instruments[b];
+            return ia.program != ib.program ? ia.program < ib.program : ia.bank < ib.bank;
+        });
+        if (!group.instruments.empty()) {
+            groups.push_back(std::move(group));
+        }
+    }
+    return groups;
 }
 }

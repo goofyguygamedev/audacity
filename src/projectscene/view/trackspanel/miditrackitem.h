@@ -37,11 +37,14 @@ class MidiTrackItem : public TrackItem
     //! [{text, value}]: "Default (<name>)", the library SoundFonts, then "Load sound file…"
     Q_PROPERTY(QVariantList soundFonts READ soundFonts NOTIFY soundChanged)
     Q_PROPERTY(int soundFontIndex READ soundFontIndex NOTIFY soundChanged)
-    //! [{text, value}]: the instruments of the track's SoundFont; drum kits last
-    Q_PROPERTY(QVariantList instruments READ instruments NOTIFY soundChanged)
-    Q_PROPERTY(int instrumentIndex READ instrumentIndex NOTIFY soundChanged)
-    //! [{text, value}]: "Add pattern…" title entry, "Load MIDI file…", then the library patterns
-    Q_PROPERTY(QVariantList patterns READ patterns NOTIFY patternsChanged)
+    //! Menu items ({id, title, subitems}): the instruments of the track's SoundFont, one submenu per
+    //! General MIDI family (Piano … Sound FX), then the drum kits
+    Q_PROPERTY(QVariantList instrumentMenu READ instrumentMenu NOTIFY soundChanged)
+    //! The name of the track's instrument, shown on the instrument picker
+    Q_PROPERTY(QString instrumentName READ instrumentName NOTIFY soundChanged)
+    //! Menu items ({id, title, subitems}): "Load MIDI file…", then one submenu per genre of the
+    //! library patterns, ordered by kind (drums, bass, chords, melodies, arpeggios)
+    Q_PROPERTY(QVariantList patternMenu READ patternMenu NOTIFY patternsChanged)
 
     //! true: the track shows all its notes; false: a zoomed-in range the user can scroll and zoom
     Q_PROPERTY(bool fitAllNotes READ fitAllNotes WRITE setFitAllNotes NOTIFY pitchViewChanged)
@@ -91,14 +94,14 @@ public:
 
     QVariantList soundFonts() const;
     int soundFontIndex() const;
-    QVariantList instruments() const;
-    int instrumentIndex() const;
-    QVariantList patterns() const;
+    QVariantList instrumentMenu() const;
+    QString instrumentName() const;
+    QVariantList patternMenu() const;
 
-    //! Dropdown activations
+    //! Dropdown and menu activations
     Q_INVOKABLE void chooseSoundFont(int index);
-    Q_INVOKABLE void chooseInstrument(int index);
-    Q_INVOKABLE void choosePattern(int index);
+    Q_INVOKABLE void handleInstrumentMenuItem(const QString& itemId);
+    Q_INVOKABLE void handlePatternMenuItem(const QString& itemId);
 
     bool fitAllNotes() const;
     void setFitAllNotes(bool fit);
@@ -137,6 +140,9 @@ private:
     void loadMidiFile();
     void loadSoundFontFile();
     void insertPattern(const miditrack::MidiPattern& pattern);
+    void chooseInstrument(int index);
+    //! The index in m_instruments of the track's instrument; -1 if there are no instruments
+    int instrumentIndex() const;
     //! Refresh the instrument list when the track's SoundFont changes
     void updateInstruments();
 
