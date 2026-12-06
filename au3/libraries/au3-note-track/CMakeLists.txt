@@ -33,6 +33,7 @@ PRIVATE
    au3-basic-ui
    au3-exceptions
    au3-project
+   au3-realtime-effects # daw/main: NoteTrack saves its realtime effect stack
    au3-strings
    au3-track
    portmidi::portmidi

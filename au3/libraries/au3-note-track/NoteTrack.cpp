@@ -27,6 +27,7 @@
 #include "au3-project/Project.h"
 #include "au3-exceptions/InconsistencyException.h"
 #include "au3-track/TimeWarper.h"
+#include "au3-realtime-effects/RealtimeEffectList.h" // daw/main: MIDI track effect stacks
 
 #ifdef SONIFY
 #include <portmidi.h>
@@ -856,8 +857,12 @@ bool NoteTrack::HandleXMLTag(const std::string_view& tag, const AttributesList& 
     return false;
 }
 
-XMLTagHandler* NoteTrack::HandleXMLChild(const std::string_view& WXUNUSED(tag))
+XMLTagHandler* NoteTrack::HandleXMLChild(const std::string_view& tag)
 {
+    // daw/main: the track's realtime effect stack (what WaveTrack saves through WaveTrackIORegistry)
+    if (tag == RealtimeEffectList::XMLTag()) {
+        return &RealtimeEffectList::Get(*this);
+    }
     return NULL;
 }
 
@@ -887,6 +892,10 @@ void NoteTrack::WriteXML(XMLWriter& xmlFile) const
         attachment.WriteXML(xmlFile);
     });
     xmlFile.WriteAttr(wxT("data"), wxString(data.str().c_str(), wxConvUTF8));
+    // daw/main: the realtime effect stack, as a child element (written only when it isn't empty)
+    if (RealtimeEffectList::Get(*this).GetStatesCount() > 0) {
+        RealtimeEffectList::Get(*this).WriteXML(xmlFile);
+    }
     xmlFile.EndTag(wxT("notetrack"));
 }
 

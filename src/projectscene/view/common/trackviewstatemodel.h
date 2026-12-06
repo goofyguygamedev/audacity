@@ -50,6 +50,8 @@ public:
     int trackHeight() const;
     Q_INVOKABLE void changeTrackHeight(int deltaY);
     Q_INVOKABLE void resetTrackHeight();
+    //! daw/main: the track height the header needs to show all its controls
+    Q_INVOKABLE void setHeaderContentHeight(int height);
 
     bool isTrackCollapsed() const;
     double channelHeightRatio() const;

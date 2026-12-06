@@ -109,6 +109,7 @@ public:
 
     MOCK_METHOD(int, trackDefaultHeight, (), (const, override));
     MOCK_METHOD(int, trackDefaultHeight, (const trackedit::TrackId&), (const, override));
+    MOCK_METHOD(void, setTrackHeaderContentHeight, (const trackedit::TrackId&, int), (override));
     MOCK_METHOD(int, trackMinHeight, (), (const, override));
     MOCK_METHOD(void, collapseTrack, (const trackedit::TrackId&), (override));
     MOCK_METHOD(void, expandTrack, (const trackedit::TrackId&), (override));

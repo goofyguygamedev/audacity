@@ -33,7 +33,9 @@ constexpr int TRACK_LABEL_DEFAULT_HEIGHT = 86;
 constexpr int TRACK_MIN_HEIGHT = 44;
 // daw/main: Microphone / Desktop audio tracks show an input-device dropdown row (30 px + spacing)
 constexpr int TRACK_INPUT_SOURCE_EXTRA_HEIGHT = 32;
-constexpr int TRACK_MIDI_EXTRA_HEIGHT = 4 * 32; // daw/main: MIDI header has key/BPM, volume/pan, pattern, sound, instrument and input rows
+// daw/main: room for the MIDI header's rows (key, lock/BPM, volume/pan, pattern, sound, instrument, input,
+// Effects) until the header has measured itself (setTrackHeaderContentHeight)
+constexpr int TRACK_MIDI_EXTRA_HEIGHT = 7 * 32;
 constexpr int TRACK_COLLAPSE_HEIGHT = 72;
 
 namespace {
@@ -1229,7 +1231,8 @@ int ProjectViewState::trackDefaultHeight(const trackedit::TrackId& trackId) cons
         return TRACK_LABEL_DEFAULT_HEIGHT;
     }
     if (track && track->type == trackedit::TrackType::Midi) { // daw/main
-        return TRACK_DEFAULT_HEIGHT + TRACK_MIDI_EXTRA_HEIGHT;
+        const auto measured = m_headerContentHeights.find(trackedit::TrackType::Midi);
+        return measured != m_headerContentHeights.end() ? measured->second : TRACK_DEFAULT_HEIGHT + TRACK_MIDI_EXTRA_HEIGHT;
     }
 
     // daw/main: room for the input-device dropdown
@@ -1245,6 +1248,34 @@ int ProjectViewState::trackDefaultHeight(const trackedit::TrackId& trackId) cons
     }
 
     return TRACK_DEFAULT_HEIGHT;
+}
+
+// daw/main
+void ProjectViewState::setTrackHeaderContentHeight(const trackedit::TrackId& trackId, int height)
+{
+    const trackedit::ITrackeditProjectPtr prj = globalContext()->currentTrackeditProject();
+    const std::optional<trackedit::Track> track = prj ? prj->track(trackId) : std::nullopt;
+    if (!track || height <= 0) {
+        return;
+    }
+    const trackedit::TrackType type = track->type;
+    const int oldDefault = trackDefaultHeight(trackId);
+    m_headerContentHeights[type] = std::max(height, TRACK_DEFAULT_HEIGHT);
+    const int newDefault = trackDefaultHeight(trackId);
+    if (newDefault == oldDefault) {
+        return;
+    }
+    // Tracks still at the old default (just added, or reset) take the new one; a height the user chose stays
+    std::vector<trackedit::TrackId> follow;
+    for (const auto& [id, d] : m_tracks) {
+        const std::optional<trackedit::Track> t = prj->track(id);
+        if (t && t->type == type && !d.collapsed.val && d.height.val == oldDefault) {
+            follow.push_back(id);
+        }
+    }
+    for (const trackedit::TrackId& id : follow) {
+        doSetTrackHeight(id, newDefault);
+    }
 }
 
 int ProjectViewState::trackMinHeight() const

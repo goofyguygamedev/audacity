@@ -120,6 +120,10 @@ public:
 
     virtual int trackDefaultHeight() const = 0;
     virtual int trackDefaultHeight(const trackedit::TrackId& trackId) const = 0;
+    //! daw/main: the track height its header needs to show every control, as the header measured it.
+    //! Becomes the default height of tracks of that type (new tracks, reset, expand); tracks still at
+    //! the previous default follow it.
+    virtual void setTrackHeaderContentHeight(const trackedit::TrackId& trackId, int height) = 0;
     virtual int trackMinHeight() const = 0;
     virtual void collapseTrack(const trackedit::TrackId& trackId) = 0;
     //! Restores the height the track had before collapseTrack, or its default height
