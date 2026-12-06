@@ -10,11 +10,15 @@ set(MODULE_TEST_SRC
     ${CMAKE_CURRENT_LIST_DIR}/notetracksynth_tests.cpp
     ${CMAKE_CURRENT_LIST_DIR}/midilivemonitor_tests.cpp
     ${CMAKE_CURRENT_LIST_DIR}/midiregion_tests.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/midieffects_tests.cpp
     )
 
 set(MODULE_TEST_LINK
     miditrack
     au3-note-track
+    au3-realtime-effects
+    au3-components
+    au3-xml
     portsmf
     wxBase
     )

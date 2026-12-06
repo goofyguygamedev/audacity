@@ -333,6 +333,22 @@ TrackItem {
                             }
                         }
                     }
+
+                    // daw/main: the track's realtime effect stack, as on audio tracks
+                    FlatButton {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 24
+
+                        text: qsTrc("projectscene", "Effects")
+                        toolTipDescription: qsTrc("projectscene", "Opens effects panel")
+
+                        navigation.panel: root.headerNavigationPanel
+                        navigation.order: root.headerTrailingControlsNavigationEnd + 4
+
+                        onClicked: {
+                            root.openEffectsRequested()
+                        }
+                    }
                 }
             }
         }

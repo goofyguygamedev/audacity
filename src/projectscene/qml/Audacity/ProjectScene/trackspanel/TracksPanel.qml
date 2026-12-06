@@ -383,6 +383,14 @@ Item {
                                 tracksModel.selectRow(index, exclusive)
                             }
 
+                            onOpenEffectsRequested: { // daw/main: MIDI tracks have an effect stack too
+                                tracksModel.focusTrack(index)
+                                effectSectionModel.showEffectsSection = true
+                                root.openEffectsRequested()
+
+                                trackEffectsSection.requestActive()
+                            }
+
                             onRemoveSelectionRequested: {
                                 tracksModel.removeSelection()
                             }

@@ -7,6 +7,7 @@
 #include "effectsutils.h"
 
 #include "au3-wave-track/WaveTrack.h"
+#include "au3-playable-track/PlayableTrack.h" // daw/main: MIDI tracks have effect stacks too
 #include "au3-effects/EffectManager.h"
 #include "au3-effects/Effect.h"
 #include "au3-realtime-effects/RealtimeEffectState.h"
@@ -65,7 +66,8 @@ void RealtimeEffectService::onProjectChanged(const au::project::IAudacityProject
 
     auto& trackList = TrackList::Get(*au3Project);
 
-    for (WaveTrack* track : trackList.Any<WaveTrack>()) {
+    // daw/main: every playable track (audio and MIDI) has an effect stack
+    for (PlayableTrack* track : trackList.Any<PlayableTrack>()) {
         registerRealtimeEffectList(track->GetId(), RealtimeEffectList::Get(*track));
     }
     registerRealtimeEffectList(masterTrackId, RealtimeEffectList::Get(*au3Project));
@@ -137,12 +139,13 @@ void RealtimeEffectService::onTrackListEvent(const TrackListEvent& e)
 {
     switch (e.mType) {
     case TrackListEvent::ADDITION: {
-        const auto waveTrack = std::dynamic_pointer_cast<WaveTrack>(e.mpTrack.lock());
-        if (!waveTrack) {
+        // daw/main: PlayableTrack, so MIDI tracks get their effect stack registered too
+        const auto playableTrack = std::dynamic_pointer_cast<PlayableTrack>(e.mpTrack.lock());
+        if (!playableTrack) {
             // TODO @saintmatthieu I've seen these transitory events but haven't looked for the cause.
             return;
         }
-        registerRealtimeEffectList(waveTrack->GetId(), RealtimeEffectList::Get(*waveTrack));
+        registerRealtimeEffectList(playableTrack->GetId(), RealtimeEffectList::Get(*playableTrack));
     }
     break;
     case TrackListEvent::DELETION:

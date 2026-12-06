@@ -327,7 +327,9 @@ bool RealtimeEffectListModel::prop_trackSupportsEffects() const
         return false;
     }
 
-    return track->type == trackedit::TrackType::Mono || track->type == trackedit::TrackType::Stereo;
+    // daw/main: MIDI tracks play through their effect stack too
+    return track->type == trackedit::TrackType::Mono || track->type == trackedit::TrackType::Stereo
+           || track->type == trackedit::TrackType::Midi;
 }
 
 QHash<int, QByteArray> RealtimeEffectListModel::roleNames() const
