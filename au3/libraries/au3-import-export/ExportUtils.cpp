@@ -18,16 +18,29 @@
 #include "au3-track/Track.h"
 #include "au3-time-frequency-selection/ViewInfo.h"
 #include "au3-wave-track/WaveTrack.h"
+#include "au3-playable-track/PlayableTrack.h" // daw/main
 
 //TODO: used in many places in anticipation that Exporter yields same result, fix that
 TrackIterRange<const WaveTrack> ExportUtils::FindExportWaveTracks(const TrackList& tracks, bool selectedOnly)
 {
+    // daw/main: a soloed MIDI track counts too (any playable track)
     bool anySolo
-        =!(tracks.Any<const WaveTrack>() + &WaveTrack::GetSolo).empty();
+        =!(tracks.Any<const PlayableTrack>() + &PlayableTrack::GetSolo).empty();
 
     return tracks.Any<const WaveTrack>()
            + (selectedOnly ? &Track::IsSelected : &Track::Any)
            - (anySolo ? &WaveTrack::GetNotSolo : &WaveTrack::GetMute);
+}
+
+TrackIterRange<const PlayableTrack> ExportUtils::FindExportOtherPlayableTracks(const TrackList& tracks, bool selectedOnly)
+{
+    const bool anySolo
+        =!(tracks.Any<const PlayableTrack>() + &PlayableTrack::GetSolo).empty();
+
+    return tracks.Any<const PlayableTrack>()
+           + (selectedOnly ? &Track::IsSelected : &Track::Any)
+           - (anySolo ? &PlayableTrack::GetNotSolo : &PlayableTrack::GetMute)
+           - [](const PlayableTrack* t) { return dynamic_cast<const SampleTrack*>(t) != nullptr; };
 }
 
 bool ExportUtils::HasSelectedAudio(const AudacityProject& project)

@@ -173,13 +173,13 @@ std::vector<SoundFontPreset> notetracksynth::ListPresets(const std::string& path
 // ---------------------------------------------------------------------------
 
 std::shared_ptr<NoteTrackSynthSequence> NoteTrackSynthSequence::Create(const NoteTrack& track, const std::string& soundFontPath,
-                                                                       double rate)
+                                                                       double rate, bool silentIfUnavailable)
 {
-    if (soundFontPath.empty() || !(rate > 0.0)) {
+    if (!(rate > 0.0)) {
         return {};
     }
-    auto synth = Acquire(soundFontPath, rate);
-    if (!synth) {
+    auto synth = soundFontPath.empty() ? std::shared_ptr<SynthInstance> {} : Acquire(soundFontPath, rate);
+    if (!synth && !silentIfUnavailable) {
         return {};
     }
 
@@ -294,7 +294,7 @@ float NoteTrackSynthSequence::GetChannelVolume(int channel) const
 
 void NoteTrackSynthSequence::ApplyInstrument(int bank, int program) const
 {
-    if (bank == mBank && program == mProgram) {
+    if (!mSynth || (bank == mBank && program == mProgram)) {
         return;
     }
     fluid_synth_t* fs = mSynth->synth;
@@ -345,6 +345,10 @@ AudioGraph::ChannelType NoteTrackSynthSequence::GetChannelType() const
 
 void NoteTrackSynthSequence::Seek(int64_t sample) const
 {
+    if (!mSynth) {
+        mNextSample = sample;
+        return;
+    }
     fluid_synth_t* fs = mSynth->synth;
     fluid_synth_all_sounds_off(fs, -1);
 
@@ -375,6 +379,15 @@ void NoteTrackSynthSequence::Render(int64_t start, size_t len) const
     if (mLeft.size() < len) {
         mLeft.resize(len);
         mRight.resize(len);
+    }
+    if (!mSynth) {
+        // No SoundFont: silence
+        std::fill(mLeft.begin(), mLeft.begin() + static_cast<std::ptrdiff_t>(len), 0.0f);
+        std::fill(mRight.begin(), mRight.begin() + static_cast<std::ptrdiff_t>(len), 0.0f);
+        mCacheStart = start;
+        mCacheLen = len;
+        mNextSample = start + static_cast<int64_t>(len);
+        return;
     }
 
     fluid_synth_t* fs = mSynth->synth;

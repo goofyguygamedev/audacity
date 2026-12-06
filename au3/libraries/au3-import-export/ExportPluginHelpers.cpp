@@ -19,6 +19,24 @@
 #include "ExportPlugin.h"
 #include "au3-clip-processing/PlayableSequenceFactory.h"
 
+namespace {
+ExportPluginHelpers::OtherTrackSequenceFactory& OtherFactory()
+{
+    static ExportPluginHelpers::OtherTrackSequenceFactory factory;
+    return factory;
+}
+}
+
+void ExportPluginHelpers::SetOtherTrackSequenceFactory(OtherTrackSequenceFactory factory)
+{
+    OtherFactory() = std::move(factory);
+}
+
+bool ExportPluginHelpers::HasOtherTrackSequenceFactory()
+{
+    return static_cast<bool>(OtherFactory());
+}
+
 //Create a mixer by computing the time warp factor
 std::unique_ptr<Mixer> ExportPluginHelpers::CreateMixer(
     const AudacityProject& project, bool selectionOnly, double startTime,
@@ -32,6 +50,14 @@ std::unique_ptr<Mixer> ExportPluginHelpers::CreateMixer(
         inputs.emplace_back(
             PlayableSequenceFactory::Create(*pTrack, pTrack->GetClipInterfaces()),
             GetEffectStages(*pTrack));
+    }
+    // daw/main: MIDI tracks, after the audio tracks (the exporter's channel mapping assumes this order)
+    if (const auto& factory = OtherFactory()) {
+        for (auto pTrack : ExportUtils::FindExportOtherPlayableTracks(tracks, selectionOnly)) {
+            if (auto seq = factory(*pTrack, outRate)) {
+                inputs.emplace_back(std::move(seq), GetChannelGroupEffectStages(*pTrack));
+            }
+        }
     }
     auto masterEffectStages = GetMasterEffectStages(project);
     //custom channel mapping isn't support with master effects on

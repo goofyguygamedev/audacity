@@ -5,6 +5,7 @@
 #include "au3-label-track/LabelTrack.h"
 #include "au3-track/Track.h"
 #include "au3-wave-track/WaveTrack.h"
+#include "au3-playable-track/PlayableTrack.h"
 #include "au3-time-track/TimeTrack.h"
 #include "au3-numeric-formats/ProjectTimeSignature.h"
 #include "au3-numeric-formats/ProjectMusicalKey.h" // daw/main
@@ -124,6 +125,16 @@ void Au3TrackeditProject::updateHasAudioContent()
         if (!track->IsEmpty()) {
             has = true;
             break;
+        }
+    }
+    // daw/main: MIDI tracks are played and exported through their synth, so they count as audio
+    // content (Export audio, Share audio). Any playable track that isn't a wave track is a MIDI track.
+    if (!has) {
+        for (const PlayableTrack* track : m_impl->trackList->Any<const PlayableTrack>()) {
+            if (!dynamic_cast<const Au3WaveTrack*>(track)) {
+                has = true;
+                break;
+            }
         }
     }
 

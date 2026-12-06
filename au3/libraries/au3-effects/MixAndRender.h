@@ -50,6 +50,10 @@ EFFECTS_API
 std::vector<MixerOptions::StageSpecification>
 GetEffectStages(const WaveTrack& track);
 
+//! daw/main: the realtime effects of any track (e.g. a MIDI track), for export
+EFFECTS_API std::vector<MixerOptions::StageSpecification>
+GetChannelGroupEffectStages(const ChannelGroup& group);
+
 EFFECTS_API
 std::vector<MixerOptions::StageSpecification>
 GetMasterEffectStages(const AudacityProject& project);

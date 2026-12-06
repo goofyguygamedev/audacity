@@ -210,6 +210,12 @@ GetEffectStages(const WaveTrack& track)
 }
 
 std::vector<MixerOptions::StageSpecification>
+GetChannelGroupEffectStages(const ChannelGroup& group)
+{
+    return GetEffectStagesImpl(group);
+}
+
+std::vector<MixerOptions::StageSpecification>
 GetMasterEffectStages(const AudacityProject& project)
 {
     return GetEffectStagesImpl(project);

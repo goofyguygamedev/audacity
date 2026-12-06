@@ -5,6 +5,10 @@
 * public-domain stb_vorbis decoder that ships in the muse framework.
 * Compiled outside unity batches (stb_vorbis defines many short macros).
 */
+#include <cstdlib>
+
+#include "NoteTrackSynth.h"
+
 #if defined(_MSC_VER)
 #pragma warning(push)
 #pragma warning(disable: 4456 4457 4245 4701 4244 4100)
@@ -42,5 +46,24 @@ void RegisterVorbisDecoder()
 {
     static StbVorbisDecoder decoder;
     muse::audio::fluid::FluidVorbisDecoder::decoder = &decoder;
+}
+
+bool DecodeVorbis(const uint8_t* data, size_t size, std::vector<int16_t>& out)
+{
+    out.clear();
+    int channels = 0;
+    int rate = 0;
+    short* pcm = nullptr;
+    const int frames = stb_vorbis_decode_memory(data, static_cast<int>(size), &channels, &rate, &pcm);
+    if (frames < 0 || !pcm || channels < 1) {
+        std::free(pcm);
+        return false;
+    }
+    out.resize(static_cast<size_t>(frames));
+    for (int i = 0; i < frames; ++i) {
+        out[static_cast<size_t>(i)] = pcm[static_cast<size_t>(i) * static_cast<size_t>(channels)];
+    }
+    std::free(pcm);
+    return true;
 }
 }

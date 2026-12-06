@@ -12,6 +12,7 @@
 
 #pragma once
 
+#include "au3-playable-track/PlayableTrack.h" // daw/main
 #include "ExportTypes.h"
 #include "ExportPlugin.h"
 
@@ -46,6 +47,8 @@ class IMPORT_EXPORT_API ExportUtils final
 public:
 
     static TrackIterRange<const WaveTrack> FindExportWaveTracks(const TrackList& tracks, bool selectedOnly);
+    //! daw/main: playable tracks that aren't audio (MIDI tracks), with the same selection and mute/solo rules
+    static TrackIterRange<const PlayableTrack> FindExportOtherPlayableTracks(const TrackList& tracks, bool selectedOnly);
 
     static bool HasSelectedAudio(const AudacityProject& project);
 
