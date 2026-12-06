@@ -33,6 +33,8 @@ struct SoundFontPreset {
 NOTE_TRACK_API bool PreloadSoundFont(const std::string& path);
 //! Main thread. The instruments in a SoundFont, sorted by bank then program; empty if it can't be read.
 NOTE_TRACK_API std::vector<SoundFontPreset> ListPresets(const std::string& path);
+//! Decodes an Ogg Vorbis blob (an .sf3 sample) to 16-bit PCM, first channel only. Any thread.
+NOTE_TRACK_API bool DecodeVorbis(const uint8_t* data, size_t size, std::vector<int16_t>& out);
 
 //! Plays notes from a MIDI keyboard right away (live monitoring), independent of the transport.
 //! It has its own low-latency output stream on the playback device chosen in audio setup.
@@ -69,8 +71,12 @@ private:
 class NOTE_TRACK_API NoteTrackSynthSequence final : public PlayableSequence
 {
 public:
-    //! Main thread. Null when the SoundFont can't be loaded; a track without notes renders silence.
-    static std::shared_ptr<NoteTrackSynthSequence> Create(const NoteTrack& track, const std::string& soundFontPath, double rate);
+    //! Main thread. Null when the SoundFont can't be loaded (unless `silentIfUnavailable`: then a
+    //! sequence that renders silence, e.g. so an export still has the track's channels).
+    //! A track without notes renders silence.
+    static std::shared_ptr<NoteTrackSynthSequence> Create(const NoteTrack& track, const std::string& soundFontPath, double rate,
+                                                          bool silentIfUnavailable = false);
+
 
     ~NoteTrackSynthSequence() override;
 

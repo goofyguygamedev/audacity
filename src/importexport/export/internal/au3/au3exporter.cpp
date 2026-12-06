@@ -9,6 +9,8 @@
 #include <optional>
 #include <utility>
 
+#include "au3-import-export/ExportPluginHelpers.h" // daw/main
+
 #include "framework/global/async/asyncable.h"
 
 #include "au3-basic-ui/BasicUI.h"
@@ -45,11 +47,59 @@ ExportPlugin* formatPlugin(const std::string& format)
     return nullptr;
 }
 
+// daw/main: MIDI tracks are exported through the synth when the miditrack module set the factory
+bool exportsOtherTracks()
+{
+    return ExportPluginHelpers::HasOtherTrackSequenceFactory();
+}
+
+//! The MIDI tracks an export includes (empty without the synth factory)
+std::vector<const PlayableTrack*> exportedOtherTracks(const TrackList& trackList, bool selectedOnly)
+{
+    std::vector<const PlayableTrack*> result;
+    if (exportsOtherTracks()) {
+        for (const PlayableTrack* track : ExportUtils::FindExportOtherPlayableTracks(trackList, selectedOnly)) {
+            result.push_back(track);
+        }
+    }
+    return result;
+}
+
+//! Channels a track contributes to the export mix (MIDI tracks render in stereo)
+unsigned exportChannels(const Track& track)
+{
+    return dynamic_cast<const WaveTrack*>(&track) ? static_cast<unsigned>(track.NChannels()) : ExportPluginHelpers::OtherTrackChannels;
+}
+
+//! Earliest start / latest end of what is exported, audio and MIDI
+std::optional<std::pair<double, double> > exportedTimeSpan(const TrackList& trackList, bool selectedOnly)
+{
+    std::optional<std::pair<double, double> > span;
+    auto add = [&span](double t0, double t1) {
+        span = span ? std::make_pair(std::min(span->first, t0), std::max(span->second, t1)) : std::make_pair(t0, t1);
+    };
+    for (const WaveTrack* track : ExportUtils::FindExportWaveTracks(trackList, selectedOnly)) {
+        add(track->GetStartTime(), track->GetEndTime());
+    }
+    for (const PlayableTrack* track : exportedOtherTracks(trackList, selectedOnly)) {
+        if (track->GetEndTime() > track->GetStartTime()) {
+            add(track->GetStartTime(), track->GetEndTime());
+        }
+    }
+    return span;
+}
+
 double exportedTracksSampleRate(const TrackList& trackList, bool selectedOnly)
 {
     double rate = 0.0;
     for (const WaveTrack* track : ExportUtils::FindExportWaveTracks(trackList, selectedOnly)) {
         rate = std::max(rate, track->GetRate());
+    }
+    // daw/main: MIDI tracks have no rate of their own; a MIDI-only export uses the project rate
+    if (rate <= 0.0 && !exportedOtherTracks(trackList, selectedOnly).empty()) {
+        if (const AudacityProject* project = trackList.GetOwner()) {
+            rate = ProjectRate::Get(*project).GetRate();
+        }
     }
     return rate;
 }
@@ -57,7 +107,7 @@ double exportedTracksSampleRate(const TrackList& trackList, bool selectedOnly)
 std::vector<bool> prepareChannelMask(TrackList& trackList, bool selectedOnly)
 {
     const auto tracks = trackList.Any<WaveTrack>();
-    const bool anySolo = !(tracks + &WaveTrack::GetSolo).empty();
+    const bool anySolo = !(trackList.Any<const PlayableTrack>() + &PlayableTrack::GetSolo).empty(); // daw/main: MIDI solo too
     std::vector<bool> channelMask(
         tracks.sum([](const auto track) { return track->NChannels(); }),
         false);
@@ -68,6 +118,10 @@ std::vector<bool> prepareChannelMask(TrackList& trackList, bool selectedOnly)
         for (unsigned i = 0; i < track->NChannels(); ++i) {
             channelMask[trackIndex++] = exported;
         }
+    }
+    // daw/main: the mixer's MIDI inputs come after the audio tracks and are already only the exported ones
+    for (size_t i = 0; i < exportedOtherTracks(trackList, selectedOnly).size() * ExportPluginHelpers::OtherTrackChannels; ++i) {
+        channelMask.push_back(true);
     }
 
     return channelMask;
@@ -331,7 +385,8 @@ muse::Ret Au3Exporter::prepareMix(Au3Project& project, const Options& options)
                                                  : exportConfiguration()->exportCustomChannelMapping();
 
     const auto exportedTracks = ExportUtils::FindExportWaveTracks(TrackList::Get(project), m_selectedOnly);
-    if (exportedTracks.empty()) {
+    const auto otherTracks = exportedOtherTracks(TrackList::Get(project), m_selectedOnly); // daw/main: MIDI tracks
+    if (exportedTracks.empty() && otherTracks.empty()) {
         //! NOTE: All selected audio is muted
         return muse::make_ret(muse::Ret::Code::InternalError, muse::trc("export", "All selected audio is muted"));
     }
@@ -340,6 +395,8 @@ muse::Ret Au3Exporter::prepareMix(Au3Project& project, const Options& options)
     for (const auto& exportedTrack : exportedTracks) {
         inputChannelsCount += exportedTrack->NChannels();
     }
+    const int waveChannelsCount = inputChannelsCount;
+    inputChannelsCount += static_cast<int>(otherTracks.size() * ExportPluginHelpers::OtherTrackChannels);
 
     m_downMix = std::make_unique<MixerOptions::Downmix>(inputChannelsCount, exportChannels);
     m_mixerSpec = nullptr;
@@ -367,7 +424,7 @@ muse::Ret Au3Exporter::prepareMix(Au3Project& project, const Options& options)
             }
         }
 
-        const int rows = std::min(inputChannelsCount, static_cast<int>(matrix.size()));
+        const int rows = std::min(waveChannelsCount, static_cast<int>(matrix.size()));
         for (int in = 0; in < rows; ++in) {
             const int cols = std::min(static_cast<int>(m_numChannels), static_cast<int>(matrix[in].size()));
             for (int out = 0; out < cols; ++out) {
@@ -375,6 +432,11 @@ muse::Ret Au3Exporter::prepareMix(Au3Project& project, const Options& options)
                     m_mixerSpec->mMap[in][out] = true;
                 }
             }
+        }
+        // daw/main: the mapping dialog lists audio channels only; MIDI left/right go to the first two outputs
+        for (int in = waveChannelsCount; in < inputChannelsCount; ++in) {
+            const bool right = (in - waveChannelsCount) % 2 == 1;
+            m_mixerSpec->mMap[in][right && m_numChannels > 1 ? 1 : 0] = true;
         }
     }
 
@@ -418,9 +480,8 @@ muse::Ret Au3Exporter::exportData(const muse::io::path_t& path, const Options& o
         m_t1 = region.end;
     } else {
         m_t0 = 0.0;
-        const auto exportedTracks = ExportUtils::FindExportWaveTracks(TrackList::Get(*au3Project), false);
-        m_t1 = !exportedTracks.empty() ? exportedTracks.max(&Track::GetEndTime)
-               : exportProject->trackeditProject()->totalTime().to_double();
+        const auto span = exportedTimeSpan(TrackList::Get(*au3Project), false); // daw/main: audio and MIDI
+        m_t1 = span ? span->second : exportProject->trackeditProject()->totalTime().to_double();
         if (m_t1 <= m_t0) {
             return muse::make_ret(muse::Ret::Code::InternalError, muse::trc("export", "There is no audio to export"));
         }
@@ -438,8 +499,8 @@ muse::Ret Au3Exporter::exportData(const muse::io::path_t& path, const Options& o
     }
 
     if (exportConfiguration()->trimBlankSpace()) {
-        const auto exportedTracks = ExportUtils::FindExportWaveTracks(TrackList::Get(*au3Project), m_selectedOnly);
-        const double firstClipStart = exportedTracks.min(&Track::GetStartTime);
+        const auto span = exportedTimeSpan(TrackList::Get(*au3Project), m_selectedOnly); // daw/main: audio and MIDI
+        const double firstClipStart = span ? span->first : m_t0;
         if (firstClipStart > m_t0 && firstClipStart < m_t1) {
             m_t0 = firstClipStart;
         }
@@ -454,16 +515,26 @@ std::vector<Au3Exporter::SeparateFile> Au3Exporter::trackFiles(Au3Project& proje
     const bool trimBlankSpace = exportConfiguration()->trimBlankSpace();
 
     auto& tracks = TrackList::Get(project);
-    const bool anySolo = !(tracks.Any<const WaveTrack>() + &WaveTrack::GetSolo).empty();
+    const bool anySolo = !(tracks.Any<const PlayableTrack>() + &PlayableTrack::GetSolo).empty(); // daw/main: MIDI solo too
     auto waveTracks = tracks.Any<WaveTrack>() - (anySolo ? &WaveTrack::GetNotSolo : &WaveTrack::GetMute);
+
+    // daw/main: MIDI tracks become files too (rendered by their synth)
+    std::vector<PlayableTrack*> exportTracks;
+    for (WaveTrack* track : waveTracks) {
+        if (!track->IsEmpty()) {
+            exportTracks.push_back(track);
+        }
+    }
+    for (const PlayableTrack* track : exportedOtherTracks(tracks, false)) {
+        if (track->GetEndTime() > track->GetStartTime()) {
+            exportTracks.push_back(const_cast<PlayableTrack*>(track));
+        }
+    }
 
     std::vector<SeparateFile> files;
     shared::UniqueFileNames usedNames;
     int number = 1;
-    for (WaveTrack* track : waveTracks) {
-        if (track->IsEmpty()) {
-            continue;
-        }
+    for (PlayableTrack* track : exportTracks) {
 
         SeparateFile file;
         file.track = track;
@@ -675,7 +746,7 @@ muse::Ret Au3Exporter::exportSeparateFiles(const muse::io::path_t& directory, mu
                 m_numChannels = 2;
                 break;
             default:
-                m_numChannels = file.track->NChannels();
+                m_numChannels = exportChannels(*file.track); // daw/main: MIDI tracks are stereo
                 break;
             }
         }

@@ -30,6 +30,9 @@ StyledDialogView {
     property int labelColumnWidth: 140
 
     property bool settingsOnly: false
+    // daw/main: false for the "MIDI + SoundFont, for game engines" format (miditrack's
+    // GameMusicExportPlugin), which writes notes and instruments, not audio
+    readonly property bool audioFormat: exportPreferencesModel.currentFormat !== "MIDI + SoundFont, for game engines"
     property string filePath: ""
 
     onNavigationActivateRequested: {
@@ -359,6 +362,8 @@ StyledDialogView {
                 navigation.order: fileSection.navigation.order + 1
 
                 RowLayout {
+                    // daw/main: the MIDI + SoundFont format has no channels or sample rate
+                    visible: root.audioFormat
 
                     Item {
                         id: spacer
@@ -469,6 +474,7 @@ StyledDialogView {
                 }
 
                 RowLayout {
+                    visible: root.audioFormat // daw/main
 
                     Item {
                         width: root.labelColumnWidth
