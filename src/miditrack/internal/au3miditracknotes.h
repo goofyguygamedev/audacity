@@ -45,6 +45,7 @@ public:
     muse::Ret insertMidiFile(trackedit::TrackId trackId, const muse::io::path_t& path, double atTime, int transposeSemitones,
                              const std::string& name = {}) override;
     void addRecordedNotes(trackedit::TrackId trackId, const MidiNotes& notes, double takeStart, double takeEnd) override;
+    muse::RetVal<std::vector<trackedit::TrackId> > buildSong(const NewSong& song) override;
 
     void setRegionEnd(trackedit::TrackId trackId, size_t regionIndex, double end) override;
     void addRegion(trackedit::TrackId trackId, const MidiRegion& region, const MidiNotes& notes) override;

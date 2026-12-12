@@ -102,6 +102,11 @@ QString ProjectPageModel::macroManagerPanelName() const
     return MACRO_MANAGER_PANEL_NAME;
 }
 
+QString ProjectPageModel::libraryPanelName() const
+{
+    return LIBRARY_PANEL_NAME;
+}
+
 QString ProjectPageModel::statusBarName() const
 {
     return PROJECT_STATUSBAR_NAME;

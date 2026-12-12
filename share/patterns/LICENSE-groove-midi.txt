@@ -1,0 +1,12 @@
+The drum patterns named "Live …" (source "recorded" in library.json) are cut from the
+Groove MIDI Dataset by Google LLC, used under the Creative Commons Attribution 4.0
+International License (https://creativecommons.org/licenses/by/4.0/).
+
+    Jon Gillick, Adam Roberts, Jesse Engel, Douglas Eck and David Bamman.
+    "Learning to Groove with Inverse Sequence Transformations."
+    International Conference on Machine Learning (ICML), 2019.
+    https://magenta.tensorflow.org/datasets/groove
+
+Changes: the performances were cut into loops of one or two bars at the bar lines, the drum
+kit's notes were mapped to General MIDI drum notes, and slices too similar to one another were
+left out. Timing and velocities are as played.

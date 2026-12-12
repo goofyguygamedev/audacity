@@ -38,6 +38,9 @@
 #include "framework/midi/midimodule.h"
 #include "miditrack/miditrackmodule.h"
 #include "effectcurves/effectcurvesmodule.h" // daw/main
+#include "musiclibrary/musiclibrarymodule.h" // daw/main
+#include "soundpacks/soundpacksmodule.h" // daw/main
+#include "songgen/songgenmodule.h" // daw/main
 #endif
 #include "framework/workspace/workspacemodule.h"
 
@@ -193,6 +196,9 @@ std::shared_ptr<muse::IApplication> AppFactory::newGuiApp(const std::shared_ptr<
     app->addModule(new muse::midi::MidiModule());
     app->addModule(new au::miditrack::MidiTrackModule());
     app->addModule(new au::effectcurves::EffectCurvesModule());
+    app->addModule(new au::musiclibrary::MusicLibraryModule());
+    app->addModule(new au::soundpacks::SoundPacksModule()); // daw/main: optional sound packs
+    app->addModule(new au::songgen::SongGenModule()); // daw/main: random songs
 #endif
     app->addModule(new au::trackedit::TrackeditModule());
     app->addModule(new au::macromanager::MacroManagerModule());

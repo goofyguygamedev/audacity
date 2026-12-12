@@ -22,7 +22,12 @@
 #include "au3-project/Project.h"
 #include "allegro.h"
 
+#include "au3-numeric-formats/ProjectMusicalKey.h"
+#include "au3-numeric-formats/ProjectTimeSignature.h"
+
 #include "au3wrap/internal/domaccessor.h"
+#include "au3wrap/internal/domconverter.h"
+#include "au3wrap/internal/wxtypes_convert.h"
 
 using namespace au::miditrack;
 using namespace au::au3;
@@ -341,6 +346,123 @@ void Au3MidiTrackNotes::addRecordedNotes(trackedit::TrackId trackId, const MidiN
     commit(trackId, muse::trc("miditrack", "Recorded MIDI"),
            //: Undo history entry name; shown after Undo and Redo in the Edit menu
            muse::trc("miditrack", "Record MIDI"));
+}
+
+// ---- daw/main: a whole song at once (random song generator)
+
+muse::RetVal<std::vector<au::trackedit::TrackId> > Au3MidiTrackNotes::buildSong(const NewSong& song)
+{
+    using Result = muse::RetVal<std::vector<trackedit::TrackId> >;
+    const auto project = globalContext()->currentProject();
+    const auto trackeditProject = globalContext()->currentTrackeditProject();
+    if (!project || !trackeditProject) {
+        return Result::make_ret(muse::make_ret(muse::Ret::Code::InternalError));
+    }
+    auto* au3Project = reinterpret_cast<AudacityProject*>(project->au3ProjectPtr());
+
+    // Tempo and key straight on the project (their setters would push undo steps of their own); the
+    // project's signals still tell the UI, and tracks that follow them move as with the setters
+    if (song.setTempo && song.tempo > 0.0) {
+        ProjectTimeSignature& signature = ProjectTimeSignature::Get(*au3Project);
+        const double oldTempo = signature.GetTempo();
+        signature.SetTempo(song.tempo);
+        signature.SetUpperTimeSignature(std::max(1, song.beatsPerBar));
+        signature.SetLowerTimeSignature(std::max(1, song.beatUnit));
+        if (std::abs(oldTempo - song.tempo) > 1e-9 && oldTempo > 0.0) {
+            followTempoChange(oldTempo, song.tempo, true);
+        }
+    }
+    if (song.setKey) {
+        const trackedit::MusicalKey oldKey = trackeditProject->musicalKey();
+        const trackedit::MusicalKey newKey { std::clamp(song.keyTonic, 0, 11), song.keyMinor };
+        if (!(oldKey == newKey)) {
+            ProjectMusicalKey::Get(*au3Project).SetKey(newKey.tonic, newKey.minor);
+            followKeyChange(oldKey, newKey);
+        }
+    }
+
+    const BeatGrid grid = beatGrid();
+    const double bar = grid.barSeconds();
+
+    // Each pattern file is read once
+    std::map<std::string, MidiNotes> files;
+    const auto patternFile = [&](const std::string& path, muse::Ret& ret) -> const MidiNotes* {
+        auto it = files.find(path);
+        if (it == files.end()) {
+            double length = 0.0;
+            MidiNotes notes = midiFileNotes(muse::io::path_t(path), 0, length, ret);
+            if (!ret) {
+                return nullptr;
+            }
+            it = files.emplace(path, std::move(notes)).first;
+        }
+        ret = muse::make_ok();
+        return &it->second;
+    };
+
+    uint64_t random = song.seed * 0x9E3779B97F4A7C15ull + 0x632BE59BD9B4E019ull;
+    const auto nextRandom = [&random]() {
+        // splitmix64: the same velocities for the same seed on every platform
+        uint64_t z = (random += 0x9E3779B97F4A7C15ull);
+        z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ull;
+        z = (z ^ (z >> 27)) * 0x94D049BB133111EBull;
+        return z ^ (z >> 31);
+    };
+    const int jitter = static_cast<int>(std::lround(std::clamp(song.humanize, 0.0, 1.0) * 12.0));
+
+    std::vector<trackedit::TrackId> created;
+    for (const NewSongTrack& spec : song.tracks) {
+        MidiNotes notes;
+        MidiRegions regions;
+        for (const NewSongClip& clip : spec.clips) {
+            muse::Ret ret;
+            const MidiNotes* pattern = patternFile(clip.path, ret);
+            if (!pattern) {
+                LOGW() << "Random song: skipped a pattern that could not be read: " << clip.path;
+                continue;
+            }
+            MidiNotes transposed = *pattern;
+            if (clip.transpose != 0 && canTranspose(transposed, clip.transpose)) {
+                transposed = transposeNotes(transposed, clip.transpose);
+            }
+            const double start = song.startTime + clip.startBar * bar;
+            for (MidiNote n : repeatClipNotes(transposed, clip, bar)) {
+                n.startTime += start;
+                if (jitter > 0) {
+                    n.velocity = std::clamp(n.velocity + static_cast<int>(nextRandom() % (2 * jitter + 1)) - jitter, 1, 127);
+                }
+                notes.push_back(n);
+            }
+            MidiRegion region { start, start + std::max(1, clip.bars) * bar, std::min(clip.loopBars, std::max(1, clip.bars)) * bar };
+            region.fadeIn = std::clamp(clip.fadeInBars * bar, 0.0, region.end - region.start);
+            region.fadeOut = std::clamp(clip.fadeOutBars * bar, 0.0, region.end - region.start - region.fadeIn);
+            region.name = clip.name;
+            regions.push_back(std::move(region));
+        }
+        notes = untangleSamePitch(std::move(notes));
+        std::sort(regions.begin(), regions.end(), [](const MidiRegion& a, const MidiRegion& b) { return a.start < b.start; });
+
+        NoteTrack* track = NoteTrack::New(*au3Project);
+        if (!track) {
+            continue;
+        }
+        track->SetName(au3::wxFromString(muse::String::fromStdString(spec.name)));
+        MidiTrackSound& sound = MidiTrackSound::Get(*track);
+        sound.soundFont = spec.sound.soundFont;
+        sound.bank = spec.sound.bank;
+        sound.program = spec.sound.program;
+        sound.chosen = spec.sound.chosen;
+        sound.volume = static_cast<float>(dbToGain(spec.volumeDb));
+        sound.pan = static_cast<float>(std::clamp(spec.pan, -1.0, 1.0));
+        writeNotes(*track, notes);
+        writeRegions(*track, regions);
+
+        trackeditProject->notifyAboutTrackAdded(au3::DomConverter::track(track));
+        created.push_back(track->GetId());
+        m_notesChanged.send(track->GetId());
+        m_trackSoundChanged.send(track->GetId());
+    }
+    return Result::make_ok(created);
 }
 
 // ---- loops and notes

@@ -25,7 +25,8 @@ public:
         MIDI, // daw/main: mirrors trackedit::TrackType::Midi
         // daw/main: projectscene-only entries of the add-track popup (no trackedit counterpart)
         MICROPHONE,
-        DESKTOP_AUDIO
+        DESKTOP_AUDIO,
+        RANDOM_SONG // daw/main: opens the Create random song panel (ADR-0023)
     };
     Q_ENUM(Type)
 };

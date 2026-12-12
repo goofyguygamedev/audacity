@@ -6,6 +6,7 @@
 #pragma once
 
 #include <algorithm>
+#include <optional>
 #include <array>
 #include <cctype>
 #include <initializer_list>
@@ -24,6 +25,15 @@ struct MidiPattern {
     std::string kind;     //!< the second sub-folder, e.g. "Drums" or "Bass"; empty if there is none
     std::string name;     //!< display name, from the file name
     std::string path;     //!< absolute UTF-8 path of the .mid file
+
+    // daw/main: for browsing and search (library.json, or worked out from the file; see patterntags.h)
+    std::string role;              //!< drums, percussion, bass, keys, pad, lead, arp, strings, guitar…
+    std::vector<std::string> tags; //!< patterntag ids
+    int bars = 0;                  //!< 0 = not known
+    int beatsPerBar = 4;
+    std::string source;            //!< "generated", "recorded" or "user"
+    int soundBank = -1;            //!< the sound it suits best, if the library says so (-1 = not given)
+    int soundProgram = -1;
 };
 
 struct SoundFontInstrument {
@@ -150,7 +160,7 @@ inline bool isDrumPattern(const MidiPattern& pattern)
 //! The order of the kinds inside a genre; unknown kinds come last
 inline int patternKindOrder(const std::string& kind)
 {
-    static const std::array<const char*, 5> order { "drums", "bass", "chords", "melodies", "arpeggios" };
+    static const std::array<const char*, 7> order { "drums", "bass", "chords", "pads", "drones", "melodies", "arpeggios" };
     const std::string lower = toLower(kind);
     for (size_t i = 0; i < order.size(); ++i) {
         if (lower == order[i]) {
@@ -160,7 +170,45 @@ inline int patternKindOrder(const std::string& kind)
     return lower.empty() ? -1 : static_cast<int>(order.size());
 }
 
+//! a < b, case-insensitive, with runs of digits compared as numbers ("9-x" < "10-x")
+inline bool naturalLess(const std::string& a, const std::string& b)
+{
+    size_t i = 0, j = 0;
+    while (i < a.size() && j < b.size()) {
+        const unsigned char ca = a[i], cb = b[j];
+        if (std::isdigit(ca) && std::isdigit(cb)) {
+            size_t ie = i, je = j;
+            while (ie < a.size() && std::isdigit(static_cast<unsigned char>(a[ie]))) {
+                ++ie;
+            }
+            while (je < b.size() && std::isdigit(static_cast<unsigned char>(b[je]))) {
+                ++je;
+            }
+            std::string na = a.substr(i, ie - i), nb = b.substr(j, je - j);
+            na.erase(0, std::min(na.find_first_not_of('0'), na.size() - 1));
+            nb.erase(0, std::min(nb.find_first_not_of('0'), nb.size() - 1));
+            if (na.size() != nb.size()) {
+                return na.size() < nb.size();
+            }
+            if (na != nb) {
+                return na < nb;
+            }
+            i = ie;
+            j = je;
+            continue;
+        }
+        const char la = static_cast<char>(std::tolower(ca)), lb = static_cast<char>(std::tolower(cb));
+        if (la != lb) {
+            return la < lb;
+        }
+        ++i;
+        ++j;
+    }
+    return a.size() - i < b.size() - j;
+}
+
 //! Genres alphabetically (case-insensitive), then kind order, then the kind's name, then the path
+//! (numbers in it by value, so "100-x" comes after "99-x")
 inline void sortPatterns(std::vector<MidiPattern>& patterns)
 {
     std::stable_sort(patterns.begin(), patterns.end(), [](const MidiPattern& a, const MidiPattern& b) {
@@ -175,8 +223,57 @@ inline void sortPatterns(std::vector<MidiPattern>& patterns)
         if (toLower(a.kind) != toLower(b.kind)) {
             return toLower(a.kind) < toLower(b.kind);
         }
-        return toLower(a.path) < toLower(b.path);
+        return naturalLess(a.path, b.path);
     });
+}
+
+//! daw/main: a note of a sound preview (the play buttons in the instrument and sound menus), in seconds
+struct SoundPreviewNote {
+    double start = 0.0;
+    double end = 0.0;
+    int pitch = 60;
+    int velocity = 100;
+};
+
+//! What a sound preview plays, over and over every loopSeconds: a C major scale up from middle C
+//! (C D E F G A B C) and then the C major chord; on a drum kit, a bar of a simple beat instead.
+inline std::vector<SoundPreviewNote> soundPreviewNotes(bool drumKit, double& loopSeconds)
+{
+    std::vector<SoundPreviewNote> notes;
+    if (drumKit) {
+        constexpr double step = 0.3; // eighth notes at 100 BPM
+        for (int i = 0; i < 8; ++i) {
+            const double t = i * step;
+            notes.push_back({ t, t + 0.1, i == 7 ? 46 : 42, i % 2 == 0 ? 90 : 65 }); // closed hi-hat, open on the last
+            if (i == 0 || i == 3 || i == 4) {
+                notes.push_back({ t, t + 0.1, 36, 110 }); // kick
+            }
+            if (i == 2 || i == 6) {
+                notes.push_back({ t, t + 0.1, 38, 105 }); // snare
+            }
+        }
+        notes.push_back({ 0.0, 0.1, 49, 80 }); // crash on the one
+        loopSeconds = 8 * step;
+        return notes;
+    }
+    constexpr int scale[] = { 60, 62, 64, 65, 67, 69, 71, 72 };
+    constexpr double step = 0.28;
+    double t = 0.0;
+    for (const int pitch : scale) {
+        notes.push_back({ t, t + step * 0.9, pitch, 96 });
+        t += step;
+    }
+    for (const int pitch : { 60, 64, 67, 72 }) {
+        notes.push_back({ t, t + 1.2, pitch, 84 });
+    }
+    loopSeconds = t + 1.9; // the chord rings out before the scale starts again
+    return notes;
+}
+
+//! Identifies a sound preview (which SoundFont preset is playing)
+inline std::string soundPreviewKey(const std::string& soundFontPath, int bank, int program)
+{
+    return "sound|" + soundFontPath + "|" + std::to_string(bank) + "|" + std::to_string(program);
 }
 
 //! daw/main: the General MIDI sound a pattern is previewed with when its track has no sound picked
@@ -190,6 +287,9 @@ struct PatternPreviewSound {
 //! A preset missing from the SoundFont falls back to the bank's first one when it plays.
 inline PatternPreviewSound patternPreviewSound(const MidiPattern& pattern)
 {
+    if (pattern.soundBank >= 0 && pattern.soundProgram >= 0) {
+        return { pattern.soundBank, std::clamp(pattern.soundProgram, 0, 127) };
+    }
     const std::string genre = toLower(pattern.category);
     const auto genreIs = [&genre](std::initializer_list<const char*> names) {
         for (const char* name : names) {
@@ -217,6 +317,15 @@ inline PatternPreviewSound patternPreviewSound(const MidiPattern& pattern)
     }
 
     const std::string kind = toLower(pattern.kind);
+    if (kind == "pads" || kind == "drones") {
+        if (genreIs({ "ambient", "cinematic", "classical" })) {
+            return { 0, 49 };  // Slow Strings
+        }
+        if (electronic || chiptune) {
+            return { 0, 90 };  // Polysynth
+        }
+        return { 0, 89 };      // Warm Pad
+    }
     if (kind == "bass") {
         if (electronic || chiptune || genreIs({ "hip-hop", "afrobeats" })) {
             return { 0, 38 };  // Synth Bass 1
@@ -301,6 +410,123 @@ inline std::vector<PatternGroup> groupPatterns(const std::vector<MidiPattern>& p
         groups.back().patterns.push_back(i);
     }
     return groups;
+}
+
+//! A short pick of a genre's patterns for a menu: the first perKind of each kind, in the group's order
+//! (the hand-made ones are numbered first). Recorded live loops are only used for a kind that has
+//! nothing else. The full list is in the Library panel.
+inline std::vector<size_t> pickMenuPatterns(const std::vector<MidiPattern>& patterns, const std::vector<size_t>& group,
+                                            size_t perKind)
+{
+    std::vector<size_t> result;
+    size_t start = 0;
+    while (start < group.size()) {
+        const std::string kind = toLower(patterns[group[start]].kind);
+        size_t end = start;
+        while (end < group.size() && toLower(patterns[group[end]].kind) == kind) {
+            ++end;
+        }
+        const bool hasMade = std::any_of(group.begin() + start, group.begin() + end,
+                                         [&](size_t i) { return toLower(patterns[i].source) != "recorded"; });
+        size_t taken = 0;
+        for (size_t j = start; j < end && taken < perKind; ++j) {
+            if (hasMade && toLower(patterns[group[j]].source) == "recorded") {
+                continue;
+            }
+            result.push_back(group[j]);
+            ++taken;
+        }
+        start = end;
+    }
+    return result;
+}
+
+//! daw/main: pickMenuPatterns with the user's favourites first in each kind's zone: every favourite of
+//! the genre (in list order), then the usual first ones that aren't favourites. A favourite that the
+//! short pick would leave out is shown too.
+template<typename IsFavourite>
+std::vector<size_t> pickMenuPatternsWithFavourites(const std::vector<MidiPattern>& patterns, const std::vector<size_t>& group,
+                                                   size_t perKind, IsFavourite isFavourite)
+{
+    const std::vector<size_t> picks = pickMenuPatterns(patterns, group, perKind);
+    std::vector<size_t> result;
+    size_t start = 0;
+    while (start < group.size()) {
+        const std::string kind = toLower(patterns[group[start]].kind);
+        size_t end = start;
+        while (end < group.size() && toLower(patterns[group[end]].kind) == kind) {
+            ++end;
+        }
+        for (size_t j = start; j < end; ++j) {
+            if (isFavourite(group[j])) {
+                result.push_back(group[j]);
+            }
+        }
+        for (const size_t i : picks) {
+            if (toLower(patterns[i].kind) == kind && !isFavourite(i)) {
+                result.push_back(i);
+            }
+        }
+        start = end;
+    }
+    return result;
+}
+
+//! daw/main: favourite sounds share the Library's favourites file, with their own key prefixes.
+//! A preset: "sound:<soundfont file, lower case>|<bank>|<program>|<preset name>" (the name, so menus
+//! can list favourites of other SoundFonts without reading them); a SoundFont: "soundfont:<file, lower case>".
+inline std::string soundFavouriteKey(const std::string& soundFontFileName, int bank, int program, const std::string& name)
+{
+    return "sound:" + toLower(soundFontFileName) + "|" + std::to_string(bank) + "|" + std::to_string(program) + "|" + name;
+}
+
+inline std::string soundFontFavouriteKey(const std::string& soundFontFileName)
+{
+    return "soundfont:" + toLower(soundFontFileName);
+}
+
+struct SoundFavourite {
+    std::string soundFontFileName; //!< lower case
+    int bank = 0;
+    int program = 0;
+    std::string name;
+};
+
+//! A preset favourite's parts; nullopt for other keys (patterns, SoundFonts) and junk
+inline std::optional<SoundFavourite> parseSoundFavouriteKey(const std::string& key)
+{
+    static const std::string prefix = "sound:";
+    if (key.rfind(prefix, 0) != 0) {
+        return std::nullopt;
+    }
+    const size_t a = key.find('|', prefix.size());
+    const size_t b = a == std::string::npos ? a : key.find('|', a + 1);
+    const size_t c = b == std::string::npos ? b : key.find('|', b + 1);
+    if (c == std::string::npos || a == prefix.size()) {
+        return std::nullopt;
+    }
+    SoundFavourite f;
+    f.soundFontFileName = key.substr(prefix.size(), a - prefix.size());
+    try {
+        size_t used = 0;
+        const std::string bank = key.substr(a + 1, b - a - 1);
+        const std::string program = key.substr(b + 1, c - b - 1);
+        f.bank = std::stoi(bank, &used);
+        if (used != bank.size()) {
+            return std::nullopt;
+        }
+        f.program = std::stoi(program, &used);
+        if (used != program.size()) {
+            return std::nullopt;
+        }
+    } catch (...) {
+        return std::nullopt;
+    }
+    if (f.bank < 0 || f.bank > 128 || f.program < 0 || f.program > 127) {
+        return std::nullopt;
+    }
+    f.name = key.substr(c + 1);
+    return f;
 }
 
 // ---- instrument families

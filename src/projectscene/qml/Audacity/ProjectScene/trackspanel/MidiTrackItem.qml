@@ -303,6 +303,10 @@ TrackItem {
                             current: qsTrc("projectscene", "Add pattern…")
                             model: Boolean(root.item) ? root.item.patternMenu : []
                             previewingId: Boolean(root.item) ? root.item.previewingPatternId : ""
+                            // Each genre's patterns are read when its submenu opens
+                            subMenuProvider: function (itemId) {
+                                return Boolean(root.item) ? root.item.subMenu(itemId) : []
+                            }
 
                             navigation.panel: root.headerNavigationPanel
                             navigation.order: root.extraControlsNavigationStart
@@ -316,7 +320,12 @@ TrackItem {
                                 }
                             }
 
-                            // The play button next to each pattern; the preview stops when the menu closes
+                            // The star and play button next to each pattern; the preview stops when the menu closes
+                            onFavouriteMenuItem: function (itemId) {
+                                if (root.item) {
+                                    root.item.toggleFavourite(itemId)
+                                }
+                            }
                             onPreviewMenuItem: function (itemId) {
                                 if (Boolean(root.item)) {
                                     root.item.togglePatternPreview(itemId)
@@ -340,24 +349,45 @@ TrackItem {
                         }
                     }
 
-                    // The SoundFont ("sound file") and the instrument in it
-                    StyledDropdown {
+                    // The SoundFont ("sound file") and the instrument in it; each has a play button
+                    DropdownWithTitle {
                         id: soundFontDropdown
 
                         Layout.fillWidth: true
+                        Layout.preferredHeight: 30
 
-                        model: Boolean(root.item) ? root.item.soundFonts : []
-                        currentIndex: Boolean(root.item) ? root.item.soundFontIndex : 0
+                        allowOptionToggle: false
+                        current: Boolean(root.item) ? root.item.soundFontName : ""
+                        model: Boolean(root.item) ? root.item.soundFontMenu : []
+                        previewingId: Boolean(root.item) ? root.item.previewingSoundId : ""
 
                         navigation.panel: root.headerNavigationPanel
                         navigation.order: root.headerTrailingControlsNavigationEnd + 1
                         navigation.enabled: visible
                         //: Accessibility name of a MIDI track's sound (SoundFont) dropdown
-                        navigation.accessible.name: qsTrc("projectscene", "Sound")
+                        dropdownAccessibleName: qsTrc("projectscene", "Sound")
 
-                        onActivated: function (index, value) {
+                        onHandleMenuItem: function (itemId) {
                             if (Boolean(root.item)) {
-                                root.item.chooseSoundFont(index)
+                                root.item.handleSoundFontMenuItem(itemId)
+                            }
+                        }
+
+                        // Plays a scale and a chord with the track's instrument in that SoundFont
+                        onFavouriteMenuItem: function (itemId) {
+                            if (root.item) {
+                                root.item.toggleFavourite(itemId)
+                            }
+                        }
+                        onPreviewMenuItem: function (itemId) {
+                            if (Boolean(root.item)) {
+                                root.item.toggleSoundPreview(itemId)
+                            }
+                        }
+
+                        onIsOpenedChanged: {
+                            if (Boolean(root.item) && !isOpened) {
+                                root.item.stopSoundPreview()
                             }
                         }
                     }
@@ -372,6 +402,11 @@ TrackItem {
                         allowOptionToggle: false
                         current: Boolean(root.item) ? root.item.instrumentName : ""
                         model: Boolean(root.item) ? root.item.instrumentMenu : []
+                        previewingId: Boolean(root.item) ? root.item.previewingSoundId : ""
+                        // A family's instruments are read when its submenu opens
+                        subMenuProvider: function (itemId) {
+                            return Boolean(root.item) ? root.item.subMenu(itemId) : []
+                        }
 
                         navigation.panel: root.headerNavigationPanel
                         navigation.order: root.headerTrailingControlsNavigationEnd + 2
@@ -381,7 +416,31 @@ TrackItem {
 
                         onHandleMenuItem: function (itemId) {
                             if (Boolean(root.item)) {
+                                root.item.stopSoundPreview()
                                 root.item.handleInstrumentMenuItem(itemId)
+                            }
+                        }
+
+                        // The play button next to each instrument: a scale and a chord (a beat on drum kits)
+                        onFavouriteMenuItem: function (itemId) {
+                            if (root.item) {
+                                root.item.toggleFavourite(itemId)
+                            }
+                        }
+                        onPreviewMenuItem: function (itemId) {
+                            if (Boolean(root.item)) {
+                                root.item.toggleSoundPreview(itemId)
+                            }
+                        }
+
+                        onIsOpenedChanged: {
+                            if (!Boolean(root.item)) {
+                                return
+                            }
+                            if (isOpened) {
+                                root.item.prepareSoundPreview()
+                            } else {
+                                root.item.stopSoundPreview()
                             }
                         }
                     }

@@ -78,6 +78,14 @@ StyledPopupView {
                     //: Add-track option: a track that holds MIDI notes from a keyboard or controller
                     text: qsTrc("projectscene", "MIDI"),
                     enabled: true
+                },
+                // daw/main: opens the Create random song panel (ADR-0023)
+                {
+                    type: TrackType.RANDOM_SONG,
+                    icon: IconCode.STAR,
+                    //: Add-track option: makes a whole song of MIDI tracks at random
+                    text: qsTrc("projectscene", "Random song"),
+                    enabled: true
                 }
             ]
 

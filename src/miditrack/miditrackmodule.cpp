@@ -21,6 +21,7 @@
 #include "internal/sampler/au3sampleinstruments.h"
 #include "internal/gameexport/gamemusicexportplugin.h"
 #include "internal/gameexport/vorbisencoder.h"
+#include "internal/patternactions.h"
 
 #include "au3-note-track/NoteTrackSynth.h"
 #include "au3-note-track/NoteTrack.h"
@@ -116,6 +117,8 @@ void MidiTrackContext::registerExports()
 
     ioc()->registerExport<IMidiTrackNotes>(mname, m_notes);
     ioc()->registerExport<ISampleInstruments>(mname, m_sampleInstruments);
+    m_patternActions = std::make_shared<PatternActions>(iocContext());
+    ioc()->registerExport<IPatternActions>(mname, m_patternActions);
 }
 
 void MidiTrackContext::resolveImports()
@@ -140,6 +143,9 @@ void MidiTrackContext::onInit(const muse::IApplication::RunMode& mode)
 
 void MidiTrackContext::onDeinit()
 {
+    if (m_patternActions) {
+        m_patternActions->stopPreview();
+    }
     if (m_sampleInstruments) {
         m_sampleInstruments->stopPreview();
     }

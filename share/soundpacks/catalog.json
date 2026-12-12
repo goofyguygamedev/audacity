@@ -1,0 +1,191 @@
+{
+  "version": 1,
+  "packs": [
+    {
+      "id": "generaluser-gs",
+      "name": "GeneralUser GS",
+      "category": "Complete instrument sets",
+      "description": "A full General MIDI set (pianos, guitars, strings, synths, drum kits) that sounds good and stays small. The best one to start with.",
+      "author": "S. Christian Collins",
+      "license": "GeneralUser GS License v2.0 (free to use and share)",
+      "licenseUrl": "https://github.com/mrbumpy409/GeneralUser-GS/blob/main/documentation/LICENSE.txt",
+      "homepage": "https://www.schristiancollins.com/generaluser.php",
+      "file": "GeneralUser-GS.sf2",
+      "size": 32319396,
+      "sha256": "9575028c7a1f589f5770fccc8cff2734566af40cd26ed836944e9a5152688cfe",
+      "url": "https://raw.githubusercontent.com/mrbumpy409/GeneralUser-GS/97049183643d5fc5a9322a69c5b09efb667c6c3a/GeneralUser-GS.sf2",
+      "highlights": [
+        "259 instruments",
+        "13 drum kits"
+      ]
+    },
+    {
+      "id": "musescore-general",
+      "name": "MuseScore General",
+      "category": "Complete instrument sets",
+      "description": "The General MIDI set MuseScore uses: natural orchestral and band instruments, compressed.",
+      "author": "S. Christian Collins and others (see its licence)",
+      "license": "MIT",
+      "licenseUrl": "https://ftp.osuosl.org/pub/musescore/soundfont/MuseScore_General/MuseScore_General_License.md",
+      "homepage": "https://musescore.org/en/handbook/4/soundfonts-and-sfz-files",
+      "file": "MuseScore_General.sf3",
+      "size": 39900972,
+      "sha256": "5b85b6c2c61d10b2b91cddd41efcce7b25cd31c8271d511c73afafbef20b6fa3",
+      "url": "https://ftp.osuosl.org/pub/musescore/soundfont/MuseScore_General/MuseScore_General.sf3",
+      "highlights": [
+        "Orchestral strings",
+        "Brass and winds"
+      ]
+    },
+    {
+      "id": "fluidr3-gm",
+      "name": "FluidR3 GM",
+      "category": "Complete instrument sets",
+      "description": "A classic large General MIDI set used by many Linux and open-source music apps.",
+      "author": "Frank Wen",
+      "license": "MIT",
+      "licenseUrl": "https://github.com/pianobooster/fluid-soundfont/blob/master/COPYING",
+      "homepage": "https://github.com/pianobooster/fluid-soundfont",
+      "file": "FluidR3_GM.sf2",
+      "size": 148398306,
+      "sha256": "74594e8f4250680adf590507a306655a299935343583256f3b722c48a1bc1cb0",
+      "url": "https://github.com/pianobooster/fluid-soundfont/releases/download/v3.1/FluidR3_GM.sf2",
+      "highlights": [
+        "Full General MIDI",
+        "Drum kits"
+      ]
+    },
+    {
+      "id": "timgm6mb",
+      "name": "TimGM6mb",
+      "category": "Complete instrument sets",
+      "description": "A tiny General MIDI set (6 MB), handy on slow computers or for quick sketches.",
+      "author": "Tim Brechbill",
+      "license": "GPL-2.0-or-later",
+      "licenseUrl": "https://www.gnu.org/licenses/old-licenses/gpl-2.0.html",
+      "homepage": "https://github.com/musescore/musescore-old/tree/90c33ef9d87b3f5ff92efd3b07d89eb455fb1fef/mscore/share/sound",
+      "file": "TimGM6mb.sf2",
+      "size": 5969788,
+      "sha256": "c5378b62028c920cb11e4803327983fee2f2cdff5dc89c708e39da417e51c854",
+      "url": "https://raw.githubusercontent.com/musescore/musescore-old/90c33ef9d87b3f5ff92efd3b07d89eb455fb1fef/mscore/share/sound/TimGM6mb.sf2",
+      "highlights": [
+        "Small and light"
+      ]
+    },
+    {
+      "id": "salamander-grand-piano",
+      "name": "Salamander Grand Piano",
+      "category": "Pianos",
+      "description": "A Yamaha C5 concert grand recorded at 16 velocities: soft playing sounds soft and warm, hard playing bright. Great for ballads and mellow keys.",
+      "author": "Alexander Holm (SoundFont by FreePats)",
+      "license": "CC BY 3.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/3.0/",
+      "homepage": "https://freepats.zenvoid.org/Piano/acoustic-grand-piano.html",
+      "attribution": "Salamander Grand Piano V3 by Alexander Holm, licensed CC BY 3.0; SoundFont version by FreePats; compressed to SF3 for daw/main.",
+      "file": "Salamander-Grand-Piano.sf3",
+      "size": 98818574,
+      "sha256": "0f285f917934b2680202ed9895e13717877411bc5e03e6b3776d691bf138f424",
+      "url": "https://github.com/goofyguygamedev/audacity/releases/download/soundpacks-1/Salamander-Grand-Piano.sf3",
+      "highlights": [
+        "1 piano",
+        "16 velocity layers",
+        "Compressed from 1.3 GB"
+      ]
+    },
+    {
+      "id": "vsco-strings",
+      "name": "VSCO Strings",
+      "category": "Orchestra",
+      "description": "Real string sections: violins, violas, cellos and basses, sustained with vibrato, tremolo, pizzicato and spiccato, plus a full string section and slow strings for pads.",
+      "author": "Versilian Studios LLC",
+      "license": "CC0 1.0 (public domain)",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "homepage": "https://github.com/sgossner/VSCO-2-CE",
+      "file": "VSCO-Strings.sf3",
+      "size": 42123406,
+      "sha256": "01f561da681c4efdb809cd49a7e4b4cff27da65c89a347e40abe1a82b2c0e44f",
+      "url": "https://github.com/goofyguygamedev/audacity/releases/download/soundpacks-1/VSCO-Strings.sf3",
+      "highlights": [
+        "11 instruments",
+        "String Section and Slow Strings",
+        "Pizzicato and tremolo"
+      ]
+    },
+    {
+      "id": "vsco-winds-brass",
+      "name": "VSCO Winds and Brass",
+      "category": "Orchestra",
+      "description": "Flute, piccolo, oboe, clarinet and bassoon, plus French horn, trumpet (open and muted), trombone, tuba and a soft brass section.",
+      "author": "Versilian Studios LLC",
+      "license": "CC0 1.0 (public domain)",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "homepage": "https://github.com/sgossner/VSCO-2-CE",
+      "file": "VSCO-Winds-and-Brass.sf3",
+      "size": 33193182,
+      "sha256": "c5b310cb375880cad57b91bc01104176c8fb5db22833dfb2f8393e08e5bc0ca2",
+      "url": "https://github.com/goofyguygamedev/audacity/releases/download/soundpacks-1/VSCO-Winds-and-Brass.sf3",
+      "highlights": [
+        "12 instruments",
+        "Brass Section",
+        "Up to 4 velocity layers"
+      ]
+    },
+    {
+      "id": "vcsl-mallets-bells",
+      "name": "VCSL Mallets and Bells",
+      "category": "Mallets and bells",
+      "description": "Vibraphone (struck and bowed), marimba, xylophone, glockenspiel, tubular bells, hand chimes and wine glasses. Lovely for lullabies, music boxes and ambient pads.",
+      "author": "Versilian Studios LLC",
+      "license": "CC0 1.0 (public domain)",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "homepage": "https://github.com/sgossner/VCSL",
+      "file": "VCSL-Mallets-and-Bells.sf3",
+      "size": 14567206,
+      "sha256": "9609f8bd825318be852d5c0a5994fb216bb7834bfbbe343db9a63ac81a53b096",
+      "url": "https://github.com/goofyguygamedev/audacity/releases/download/soundpacks-1/VCSL-Mallets-and-Bells.sf3",
+      "highlights": [
+        "9 instruments",
+        "Bowed vibraphone",
+        "Wine glasses"
+      ]
+    },
+    {
+      "id": "vcsl-keys-organ",
+      "name": "VCSL Keys and Organ",
+      "category": "Keys and organ",
+      "description": "An upright piano, a harpsichord, a pipe organ (soft and full) and a vintage FM electric piano.",
+      "author": "Versilian Studios LLC",
+      "license": "CC0 1.0 (public domain)",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "homepage": "https://github.com/sgossner/VCSL",
+      "file": "VCSL-Keys-and-Organ.sf3",
+      "size": 21956762,
+      "sha256": "af1dfe6a479f870bce890e128f43b575ec11fb42774c75ea0520d626cea2765a",
+      "url": "https://github.com/goofyguygamedev/audacity/releases/download/soundpacks-1/VCSL-Keys-and-Organ.sf3",
+      "highlights": [
+        "5 instruments",
+        "Pipe organ",
+        "Harpsichord"
+      ]
+    },
+    {
+      "id": "vcsl-harps-winds",
+      "name": "VCSL Harps and Winds",
+      "category": "Harps, folk and winds",
+      "description": "Concert and folk harps, two kalimbas, harmonica, ocarina, alto recorder and tenor saxophone.",
+      "author": "Versilian Studios LLC",
+      "license": "CC0 1.0 (public domain)",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "homepage": "https://github.com/sgossner/VCSL",
+      "file": "VCSL-Harps-and-Winds.sf3",
+      "size": 27681824,
+      "sha256": "4a031577cf91c25e3149e7524b05a2848c611864da998d2758f1793965606674",
+      "url": "https://github.com/goofyguygamedev/audacity/releases/download/soundpacks-1/VCSL-Harps-and-Winds.sf3",
+      "highlights": [
+        "10 instruments",
+        "Kalimba",
+        "Tenor sax"
+      ]
+    }
+  ]
+}

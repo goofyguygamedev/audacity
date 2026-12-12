@@ -38,6 +38,7 @@
 #include "record/recordcommands.h"
 #include "trackedit/trackeditcommands.h"
 #include "miditrack/miditracktransposecommands.h" // daw/main
+#include "songgen/songgencommands.h" // daw/main
 
 #include "muse_framework_config.h"
 
@@ -336,6 +337,7 @@ MenuItem* AppMenuModel::makeViewMenu()
               << makeMenuItem(projectscene::PROJECTSCENE_OPEN_LABEL_EDITOR_COMMAND)
               << makeMenuItem(PROJECT_OPEN_METADATA_DIALOG_COMMAND)
               << makeMenuItem(APP_TOGGLE_HISTORY_PANEL_COMMAND)
+              << makeMenuItem(APP_TOGGLE_LIBRARY_PANEL_COMMAND) // daw/main
               << makeSeparator()
 #ifdef MUSE_MODULE_WORKSPACE
         << makeMenu(TranslatableString("appshell-menu-view", "W&orkspaces"),
@@ -388,6 +390,9 @@ MenuItem* AppMenuModel::makeTracksMenu()
             makeMenuItem(miditrack::MIDITRACK_PROJECT_SEMITONE_UP_COMMAND),
             makeMenuItem(miditrack::MIDITRACK_PROJECT_SEMITONE_DOWN_COMMAND),
         }, "menu-transpose-project"),
+        // daw/main: random songs from the pattern library (ADR-0023)
+        makeMenuItem(songgen::SONGGEN_OPEN_COMMAND),
+        makeMenuItem(songgen::SONGGEN_TRUE_RANDOM_COMMAND),
         makeSeparator(),
         makeMenu(TranslatableString("appshell-menu-mix", "Mix"), makeMixItems(), "menu-mix"),
     };

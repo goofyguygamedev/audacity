@@ -77,6 +77,7 @@
         <file>qml/Audacity/ProjectScene/tracksitemsview/clipfades/ClipFadesEditDialog.qml</file>
         <file>qml/Audacity/ProjectScene/tracksitemsview/clipfades/FadeSection.qml</file>
         <file>qml/Audacity/ProjectScene/historypanel/HistoryPanel.qml</file>
+        <file>qml/Audacity/ProjectScene/librarypanel/LibraryPanel.qml</file>
         <file>qml/Audacity/ProjectScene/toolbars/WorkspacesToolBar.qml</file>
         <file>qml/Audacity/ProjectScene/tracksitemsview/PlayRegion.qml</file>
         <file>qml/Audacity/ProjectScene/tracksitemsview/LoopRegionGuideline.qml</file>
@@ -91,5 +92,7 @@
         <file>qml/Audacity/ProjectScene/sampler/SampleRangeView.qml</file>
         <file>qml/Audacity/ProjectScene/sampler/PreviewKeyboard.qml</file>
         <file>qml/Audacity/ProjectScene/sampler/SampledInstrumentsDialog.qml</file>
+        <file>qml/Audacity/ProjectScene/soundpacks/SoundPacksDialog.qml</file>
+        <file>qml/Audacity/ProjectScene/randomsong/RandomSongDialog.qml</file>
     </qresource>
 </RCC>

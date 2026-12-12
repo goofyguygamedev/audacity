@@ -17,6 +17,7 @@ class Au3MidiTrackNotes;
 class MidiLiveMonitor;
 class MidiRecorder;
 class Au3SampleInstruments;
+class PatternActions;
 
 class MidiTrackModule : public muse::modularity::IModuleSetup
 {
@@ -52,5 +53,6 @@ private:
     std::shared_ptr<MidiLiveMonitor> m_liveMonitor;
     std::shared_ptr<MidiRecorder> m_recorder;
     std::shared_ptr<Au3SampleInstruments> m_sampleInstruments;
+    std::shared_ptr<PatternActions> m_patternActions;
 };
 }

@@ -10,10 +10,12 @@
 #include "framework/global/io/path.h"
 #include "framework/global/modularity/imoduleinterface.h"
 #include "framework/global/types/ret.h"
+#include "framework/global/types/retval.h"
 
 #include "trackedit/trackedittypes.h"
 
 #include "miditracktypes.h"
+#include "newsong.h"
 
 namespace au::miditrack {
 class IMidiTrackNotes : MODULE_EXPORT_INTERFACE
@@ -40,6 +42,10 @@ public:
     //! daw/main: a MIDI file's notes as insertMidiFile() would add them (from 0, at the project tempo,
     //! transposed) and the loop length in whole bars; for previews. Changes nothing.
     virtual MidiNotes patternNotes(const muse::io::path_t& path, int transposeSemitones, double& loopSeconds, muse::Ret& ret) const = 0;
+    //! daw/main: add a whole arrangement as new MIDI tracks (at the end of the track list), after setting
+    //! the project's tempo/time signature and key if asked (tracks that follow them move along). Pushes
+    //! no undo step: the caller pushes one for all of it. Returns the new tracks in order.
+    virtual muse::RetVal<std::vector<trackedit::TrackId> > buildSong(const NewSong& song) = 0;
     //! Add recorded notes; their loop box spans whole bars around the take
     virtual void addRecordedNotes(trackedit::TrackId trackId, const MidiNotes& notes, double takeStart, double takeEnd) = 0;
 

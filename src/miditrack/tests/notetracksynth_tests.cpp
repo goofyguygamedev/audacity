@@ -6,6 +6,7 @@
 */
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <filesystem>
 #include <vector>
@@ -121,4 +122,73 @@ TEST(NoteTrackSynth, EmptyTrackIsSilentAndNoSoundFontMeansNoSequence)
     auto track = trackWithChord();
     EXPECT_FALSE(NoteTrackSynthSequence::Create(*track, "", 44100.0));
     EXPECT_FALSE(NoteTrackSynthSequence::Create(*track, "C:/does/not/exist.sf2", 44100.0));
+}
+
+// daw/main: the optional sound packs built from sample libraries (ADR-0022): every preset plays,
+// doesn't clip, and the held instruments keep sounding past their recordings (their loops work).
+// Skipped when the packs haven't been built (.ai/soundpacks-out).
+TEST(NoteTrackSynth, SoundPackPresetsPlayCleanlyAndHeldOnesLoop)
+{
+    const std::filesystem::path dir(DAW_TEST_SOUNDPACK_DIR);
+    if (!std::filesystem::exists(dir)) {
+        GTEST_SKIP() << "no sound packs built";
+    }
+    const char* held[] = { "Violin", "Viola", "Cello", "Contrabass", "String Section", "Slow Strings", "Tremolo", "Flute",
+                           "Piccolo", "Oboe", "Clarinet", "Bassoon", "Horn", "Trumpet", "Trombone", "Tuba", "Brass",
+                           "Organ", "Harmonica", "Ocarina", "Recorder", "Sax", "Bowed", "Wine" };
+    int checked = 0;
+    for (const auto& file : std::filesystem::directory_iterator(dir)) {
+        if (file.path().extension() != ".sf3") {
+            continue;
+        }
+        const std::string path = file.path().string();
+        const auto presets = notetracksynth::ListPresets(path);
+        ASSERT_FALSE(presets.empty()) << path;
+        for (const auto& preset : presets) {
+            const bool isHeld = std::any_of(std::begin(held), std::end(held), [&](const char* h) {
+                return preset.name.find(h) != std::string::npos;
+            }) && preset.name.find("Pizz") == std::string::npos && preset.name.find("Spiccato") == std::string::npos;
+            bool sounded = false;
+            for (float pitch : { 60.f, 72.f, 48.f, 84.f, 36.f, 96.f }) {
+                auto track = std::make_shared<NoteTrack>();
+                Alg_seq& seq = track->GetSeq();
+                seq.convert_to_seconds();
+                seq.add_event(seq.create_note(0.0, 0, 0, pitch, 100.f, 6.0), 0);
+                seq.set_dur(6.5);
+                MidiTrackSound::Get(*track).bank = preset.bank;
+                MidiTrackSound::Get(*track).program = preset.program;
+                auto synth = NoteTrackSynthSequence::Create(*track, path, 44100.0);
+                ASSERT_TRUE(synth) << path;
+                std::vector<float> left(4410), right(4410);
+                float* bufs[] = { left.data(), right.data() };
+                double peak = 0, firstSecond = 0, late = 0;
+                for (int block = 0; block < 60; ++block) { // 6 s in 0.1 s blocks
+                    ASSERT_TRUE(synth->GetFloats(0, 2, bufs, sampleCount(block) * 4410, 4410));
+                    for (size_t i = 0; i < left.size(); ++i) {
+                        peak = std::max(peak, double(std::max(std::abs(left[i]), std::abs(right[i]))));
+                    }
+                    const double level = rms(left) + rms(right);
+                    if (block < 10) {
+                        firstSecond = std::max(firstSecond, level);
+                    } else if (block >= 50) {
+                        late = std::max(late, level);
+                    }
+                }
+                if (firstSecond < 0.002) {
+                    continue; // outside this preset's range: try another note
+                }
+                sounded = true;
+                EXPECT_LT(peak, 0.999) << preset.name << " clips at pitch " << pitch << " (" << path << ")";
+                if (isHeld) {
+                    EXPECT_GT(late, firstSecond * 0.05) << preset.name << " fades out while held (no loop?) at pitch " << pitch;
+                }
+                ++checked;
+                break;
+            }
+            EXPECT_TRUE(sounded) << preset.name << " is silent (" << path << ")";
+        }
+    }
+    if (checked == 0) {
+        GTEST_SKIP() << "no .sf3 packs in " << dir.string();
+    }
 }

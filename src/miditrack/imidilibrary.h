@@ -27,6 +27,8 @@ public:
 
     virtual std::vector<SoundFontFile> soundFonts() const = 0;
     virtual muse::async::Notification soundFontsChanged() const = 0;
+    //! daw/main: look for SoundFonts again (a sound pack was installed or removed)
+    virtual void rescanSoundFonts() = 0;
 
     //! Absolute path of the SoundFont new and default MIDI tracks use; empty if none is installed
     virtual std::string defaultSoundFont() const = 0;

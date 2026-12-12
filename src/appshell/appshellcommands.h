@@ -35,6 +35,7 @@ inline static const muse::rcommand::Command APP_TOGGLE_TRANSPORT_TOOLBAR_COMMAND
 inline static const muse::rcommand::Command APP_TOGGLE_TRACKS_PANEL_COMMAND("command://app/toggle-tracks-panel");
 inline static const muse::rcommand::Command APP_TOGGLE_HISTORY_PANEL_COMMAND("command://app/toggle-history-panel");
 inline static const muse::rcommand::Command APP_TOGGLE_MACRO_MANAGER_PANEL_COMMAND("command://app/toggle-macro-manager-panel");
+inline static const muse::rcommand::Command APP_TOGGLE_LIBRARY_PANEL_COMMAND("command://app/toggle-library-panel"); // daw/main
 inline static const muse::rcommand::Command APP_TOGGLE_STATUSBAR_COMMAND("command://app/toggle-statusbar");
 
 inline const std::map<muse::rcommand::Command, DockName>& toggleDockCommands()
@@ -44,6 +45,7 @@ inline const std::map<muse::rcommand::Command, DockName>& toggleDockCommands()
         { APP_TOGGLE_TRACKS_PANEL_COMMAND, TRACKS_PANEL_NAME },
         { APP_TOGGLE_HISTORY_PANEL_COMMAND, HISTORY_PANEL_NAME },
         { APP_TOGGLE_MACRO_MANAGER_PANEL_COMMAND, MACRO_MANAGER_PANEL_NAME },
+        { APP_TOGGLE_LIBRARY_PANEL_COMMAND, LIBRARY_PANEL_NAME },
         { APP_TOGGLE_STATUSBAR_COMMAND, PROJECT_STATUSBAR_NAME },
     };
 

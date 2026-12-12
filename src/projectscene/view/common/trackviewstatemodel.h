@@ -50,6 +50,8 @@ public:
     int trackHeight() const;
     Q_INVOKABLE void changeTrackHeight(int deltaY);
     Q_INVOKABLE void resetTrackHeight();
+    //! daw/main: collapses the track to its smallest height, or expands it back
+    Q_INVOKABLE void toggleCollapsed();
     //! daw/main: the track height the header needs to show all its controls
     Q_INVOKABLE void setHeaderContentHeight(int height);
 

@@ -7,6 +7,7 @@
 
 #include <map>
 
+#include <QDateTime>
 #include <QString>
 
 #include "framework/global/async/asyncable.h"
@@ -14,6 +15,7 @@
 #include "framework/global/modularity/ioc.h"
 
 #include "../imidilibrary.h"
+#include "patternindex.h"
 
 namespace au::miditrack {
 class MidiLibrary : public IMidiLibrary, public muse::async::Asyncable
@@ -25,6 +27,7 @@ public:
 
     std::vector<SoundFontFile> soundFonts() const override;
     muse::async::Notification soundFontsChanged() const override;
+    void rescanSoundFonts() override;
 
     std::string defaultSoundFont() const override;
     void setDefaultSoundFont(const std::string& nameOrPath) override;
@@ -62,10 +65,26 @@ private:
     QString uniqueSampledPath(const QString& folderName, const QString& baseName, const QString& except = {}) const;
     std::vector<muse::io::path_t> soundFontDirs() const;
     std::vector<muse::io::path_t> patternDirs() const;
+    //! A pattern folder's library.json (re-read when it changes); empty if there is none
+    const std::map<std::string, PatternIndexEntry>& patternIndex(const QString& root) const;
+    //! Role, tags and length of a pattern file that isn't in an index (cached until the file changes)
+    void inferPatternFacts(MidiPattern& pattern) const;
 
     std::vector<SoundFontFile> m_soundFonts;
     std::vector<SampledInstrument> m_sampled;
     std::vector<std::string> m_customCategories;
     muse::async::Notification m_soundFontsChanged;
+
+    struct CachedIndex {
+        QDateTime modified;
+        std::map<std::string, PatternIndexEntry> entries;
+    };
+    mutable std::map<QString, CachedIndex> m_patternIndexes;
+    struct CachedFacts {
+        QDateTime modified;
+        PatternFacts facts;
+        int beatsPerBar = 4;
+    };
+    mutable std::map<std::string, CachedFacts> m_patternFacts;
 };
 }

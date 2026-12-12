@@ -493,6 +493,32 @@ DockPage {
                 navigationSection: historyPanel.navigationSection
                 navigationOrderStart: historyPanel.contentNavigationPanelOrderStart
             }
+        },
+        // daw/main: search, preview and add MIDI patterns (ADR-0021)
+        DockPanel {
+            id: libraryPanel
+
+            objectName: root.pageModel.libraryPanelName()
+            title: qsTrc("appshell", "Library")
+
+            navigationSection: root.navigationPanelSec(libraryPanel.location)
+
+            width: 340
+            minimumWidth: root.verticalPanelDefaultWidth
+            maximumWidth: 640
+
+            groupName: root.toolPanelsGroup
+            location: Location.Right
+
+            //! NOTE: hidden by default
+            visible: false
+
+            dropDestinations: root.verticalPanelDropDestinations
+
+            LibraryPanel {
+                navigationSection: libraryPanel.navigationSection
+                navigationOrderStart: libraryPanel.contentNavigationPanelOrderStart
+            }
         }
     ]
 

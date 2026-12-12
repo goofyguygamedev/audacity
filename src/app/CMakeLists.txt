@@ -164,6 +164,9 @@ add_to_link_if_exists(spectrogram)
 add_to_link_if_exists(usageinfo)
 add_to_link_if_exists(miditrack) # daw/main
 add_to_link_if_exists(effectcurves) # daw/main
+add_to_link_if_exists(musiclibrary) # daw/main
+add_to_link_if_exists(soundpacks) # daw/main
+add_to_link_if_exists(songgen) # daw/main
 add_to_link_if_exists(muse::midi) # daw/main
 add_to_link_if_exists(automation)
 

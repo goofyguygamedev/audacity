@@ -5,6 +5,8 @@ import QtQuick.Layouts
 import Muse.Ui
 import Muse.UiComponents
 
+import Audacity.ProjectScene
+
 Item {
     id: root
 
@@ -122,11 +124,43 @@ Item {
             }
 
             StyledTextLabel {
+                id: tracksLabel
+
                 anchors.left: buttonContainer.left
                 anchors.leftMargin: root.textLeftMargin
                 anchors.verticalCenter: buttonContainer.verticalCenter
 
                 text: qsTrc("projectscene", "Tracks")
+            }
+
+            // daw/main: collapse all tracks / expand them back
+            TracksCollapseModel {
+                id: collapseModel
+            }
+
+            Component.onCompleted: collapseModel.init()
+
+            FlatButton {
+                id: collapseAllBtn
+
+                width: 24
+                height: 24
+
+                anchors.left: tracksLabel.right
+                anchors.leftMargin: 6
+                anchors.verticalCenter: buttonContainer.verticalCenter
+
+                enabled: collapseModel.hasTracks
+                transparent: true
+                icon: collapseModel.allCollapsed ? IconCode.TRACKS_EXPAND : IconCode.TRACKS_COLLAPSE
+                toolTipTitle: collapseModel.allCollapsed ? qsTrc("projectscene", "Expand all tracks") : qsTrc("projectscene", "Collapse all tracks")
+
+                navigation.name: "CollapseAllTracks"
+                navigation.panel: buttonContainer.navigation
+                navigation.order: 1
+                navigation.accessible.name: toolTipTitle
+
+                onClicked: collapseModel.toggle()
             }
 
             FlatButton {

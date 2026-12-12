@@ -5,6 +5,8 @@
 */
 #include <gtest/gtest.h>
 
+#include <algorithm>
+
 #include "miditrack/midilibrarytypes.h"
 
 using namespace au::miditrack;
@@ -202,4 +204,38 @@ TEST(MidiLibrary, PatternPreviewSoundSuitsThePattern)
     EXPECT_EQ(family("Jazz", "Chords"), InstrumentFamily::Piano); // electric piano
     // A "Drums" genre folder (old user layout) is drums too
     EXPECT_EQ(family("Drums", ""), InstrumentFamily::DrumKits);
+}
+
+// daw/main: the play buttons in the instrument and sound menus
+TEST(SoundPreview, ScaleThenChordAndABeatOnDrumKits)
+{
+    double loop = 0.0;
+    const auto notes = soundPreviewNotes(false, loop);
+    ASSERT_EQ(notes.size(), 12u);
+    const int scale[] = { 60, 62, 64, 65, 67, 69, 71, 72 };
+    for (size_t i = 0; i < 8; ++i) {
+        EXPECT_EQ(notes[i].pitch, scale[i]);
+        if (i > 0) {
+            EXPECT_GE(notes[i].start, notes[i - 1].end); // one at a time
+        }
+    }
+    for (size_t i = 8; i < notes.size(); ++i) {
+        EXPECT_DOUBLE_EQ(notes[i].start, notes[8].start); // the chord, together
+        EXPECT_GT(notes[i].start, notes[7].start);
+    }
+    for (const auto& n : notes) {
+        EXPECT_LT(n.start, n.end);
+        EXPECT_LE(n.end, loop); // everything ends before it starts again
+    }
+
+    double drumLoop = 0.0;
+    const auto beat = soundPreviewNotes(true, drumLoop);
+    auto has = [&](int pitch) { return std::any_of(beat.begin(), beat.end(), [&](const auto& n) { return n.pitch == pitch; }); };
+    EXPECT_TRUE(has(36));
+    EXPECT_TRUE(has(38));
+    EXPECT_TRUE(has(42));
+    for (const auto& n : beat) {
+        EXPECT_LE(n.end, drumLoop);
+    }
+    EXPECT_NE(soundPreviewKey("a.sf2", 0, 1), soundPreviewKey("a.sf2", 0, 10));
 }

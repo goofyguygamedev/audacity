@@ -36,6 +36,7 @@
 
 #include "view/trackspanel/addeffectmenumodel.h"
 #include "view/trackspanel/paneltrackslistmodel.h"
+#include "view/trackspanel/trackscollapsemodel.h" // daw/main
 #include "view/trackspanel/realtimeeffectlistitemmenumodel.h"
 #include "view/trackspanel/realtimeeffectlistmodel.h"
 #include "view/trackspanel/realtimeeffectrowactionscontroller.h"
@@ -64,6 +65,8 @@
 #include "view/tracksitemsview/clipfadeseditmodel.h"
 #include "view/sampler/sampletoinstrumentmodel.h" // daw/main
 #include "view/sampler/sampledinstrumentsmodel.h" // daw/main
+#include "view/soundpacks/soundpacksmodel.h" // daw/main
+#include "view/randomsong/randomsongmodel.h" // daw/main
 #include "view/tracksitemsview/wavepainterproxy.h"
 #include "view/tracksitemsview/au3/connectingdotspainter.h"
 #include "view/tracksitemsview/au3/minmaxrmspainter.h"
@@ -90,6 +93,7 @@
 #include "view/toolbars/playbacktoolbarcustomiseitem.h"
 
 #include "view/historypanel/historypanelmodel.h"
+#include "view/librarypanel/librarypanelmodel.h" // daw/main
 
 #include "view/trackruler/trackrulermodel.h"
 
@@ -143,6 +147,11 @@ void ProjectSceneModule::resolveImports()
         // daw/main: manage sampled instruments (miditrack::MIDITRACK_SAMPLED_INSTRUMENTS_URI)
         ir->registerQmlUri(muse::Uri("audacity://projectscene/sampledinstruments"),
                            "Audacity/ProjectScene/sampler/SampledInstrumentsDialog.qml");
+        // daw/main: optional SoundFont downloads (ADR-0022)
+        ir->registerQmlUri(muse::Uri("audacity://projectscene/soundpacks"),
+                           "Audacity/ProjectScene/soundpacks/SoundPacksDialog.qml");
+        ir->registerQmlUri(muse::Uri("audacity://projectscene/randomsong"), // daw/main: random songs (ADR-0023)
+                           "Audacity/ProjectScene/randomsong/RandomSongDialog.qml");
     }
 
     auto cr = globalIoc()->resolve<muse::rcommand::ICommandsRegister>(mname);
@@ -190,6 +199,7 @@ void ProjectSceneModule::registerUiTypes()
 
     // tracks panel
     qmlRegisterType<PanelTracksListModel>("Audacity.ProjectScene", 1, 0, "PanelTracksListModel");
+    qmlRegisterType<TracksCollapseModel>("Audacity.ProjectScene", 1, 0, "TracksCollapseModel"); // daw/main
     qmlRegisterType<AddEffectMenuModel>("Audacity.ProjectScene", 1, 0, "AddEffectMenuModel");
     qmlRegisterType<RealtimeEffectListModel>("Audacity.ProjectScene", 1, 0, "RealtimeEffectListModel");
     qmlRegisterType<RealtimeEffectListItemMenuModel>("Audacity.ProjectScene", 1, 0, "RealtimeEffectListItemMenuModel");
@@ -219,6 +229,8 @@ void ProjectSceneModule::registerUiTypes()
     qmlRegisterType<ClipFadesEditModel>("Audacity.ProjectScene", 1, 0, "ClipFadesEditModel");
     qmlRegisterType<SampleToInstrumentModel>("Audacity.ProjectScene", 1, 0, "SampleToInstrumentModel"); // daw/main
     qmlRegisterType<SampledInstrumentsModel>("Audacity.ProjectScene", 1, 0, "SampledInstrumentsModel"); // daw/main
+    qmlRegisterType<SoundPacksModel>("Audacity.ProjectScene", 1, 0, "SoundPacksModel"); // daw/main
+    qmlRegisterType<RandomSongModel>("Audacity.ProjectScene", 1, 0, "RandomSongModel"); // daw/main
     qmlRegisterType<SplitToolController>("Audacity.ProjectScene", 1, 0, "SplitToolController");
     qmlRegisterType<DropController>("Audacity.ProjectScene", 1, 0, "DropController");
     qmlRegisterType<LabelsTableViewModel>("Audacity.ProjectScene", 1, 0, "LabelsTableViewModel");
@@ -244,6 +256,7 @@ void ProjectSceneModule::registerUiTypes()
 
     // history panel
     qmlRegisterType<HistoryPanelModel>("Audacity.ProjectScene", 1, 0, "HistoryPanelModel");
+    qmlRegisterType<LibraryPanelModel>("Audacity.ProjectScene", 1, 0, "LibraryPanelModel"); // daw/main
 
     //track ruler
     qmlRegisterType<TrackRulerModel>("Audacity.ProjectScene", 1, 0, "TrackRulerModel");

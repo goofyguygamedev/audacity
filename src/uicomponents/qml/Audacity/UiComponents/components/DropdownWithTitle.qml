@@ -17,6 +17,8 @@ RowLayout {
     property var model: null
     //! daw/main: menu items with `preview: true` get a play button (see PreviewMenu); the one with this id shows stop
     property string previewingId: ""
+    //! daw/main: id -> submenu items, for menu items with `lazySubmenu` (big menus send only their first level)
+    property var subMenuProvider: null
 
     property bool isOptionEnabled: false
     property bool allowOptionToggle: true
@@ -29,6 +31,8 @@ RowLayout {
     signal isOptionEnableChangeRequested(var enable)
     signal handleMenuItem(var itemId)
     signal previewMenuItem(var itemId)
+    //! daw/main: the star of a menu item with `favourite` (see PreviewMenu)
+    signal favouriteMenuItem(var itemId)
 
     spacing: 6
 
@@ -175,6 +179,7 @@ RowLayout {
             id: menuLoader
 
             previewingId: root.previewingId
+            subMenuProvider: root.subMenuProvider
 
             onHandleMenuItem: function (itemId) {
                 root.handleMenuItem(itemId)
@@ -182,6 +187,9 @@ RowLayout {
 
             onPreviewMenuItem: function (itemId) {
                 root.previewMenuItem(itemId)
+            }
+            onFavouriteMenuItem: function (itemId) {
+                root.favouriteMenuItem(itemId)
             }
         }
     }

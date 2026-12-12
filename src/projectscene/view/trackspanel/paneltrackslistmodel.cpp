@@ -6,6 +6,7 @@
 
 #include "record/recordcommands.h" // daw/main
 #include "miditrack/miditrackcommands.h" // daw/main
+#include "songgen/songgencommands.h" // daw/main
 #include "view/trackspanel/miditrackitem.h" // daw/main
 
 #include "global/async/async.h"
@@ -150,6 +151,8 @@ void PanelTracksListModel::addTrack(TrackTypes::Type type)
         commandDispatcher()->dispatch(record::RECORD_NEW_DESKTOP_TRACK_COMMAND);
     } else if (type == TrackTypes::Type::MIDI) { // daw/main
         commandDispatcher()->dispatch(miditrack::MIDITRACK_NEW_MIDI_TRACK_COMMAND);
+    } else if (type == TrackTypes::Type::RANDOM_SONG) { // daw/main
+        commandDispatcher()->dispatch(songgen::SONGGEN_OPEN_COMMAND);
     }
 }
 

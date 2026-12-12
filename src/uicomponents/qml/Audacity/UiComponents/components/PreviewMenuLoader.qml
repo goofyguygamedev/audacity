@@ -35,6 +35,7 @@ Loader {
 
     signal handleMenuItem(string itemId)
     signal previewMenuItem(string itemId)
+    signal favouriteMenuItem(string itemId)
     signal openPrevMenu()
     signal openNextMenu()
     signal opened()
@@ -42,6 +43,8 @@ Loader {
 
     property PreviewMenu menu: loader.item as PreviewMenu
     property string previewingId: ""
+    //! daw/main: id -> submenu items, for items with `lazySubmenu` (see PreviewMenu)
+    property var subMenuProvider: null
     property Item menuAnchorItem: null
     property bool hasSiblingMenus: false
     property var placementPolicies: PopupView.Default
@@ -53,6 +56,7 @@ Loader {
 
     QtObject {
         id: prv
+
 
         function loadMenu() {
             loader.active = true
@@ -70,9 +74,13 @@ Loader {
         id: itemMenu
 
         previewingId: loader.previewingId
+        subMenuProvider: loader.subMenuProvider
 
         onPreviewMenuItem: function(itemId) {
             loader.previewMenuItem(itemId)
+        }
+        onFavouriteMenuItem: function(itemId) {
+            loader.favouriteMenuItem(itemId)
         }
 
         openPolicies: PopupView.NoActivateFocus

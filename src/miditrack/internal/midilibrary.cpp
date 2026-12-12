@@ -345,6 +345,11 @@ std::vector<SoundFontFile> MidiLibrary::soundFonts() const
     return m_soundFonts;
 }
 
+void MidiLibrary::rescanSoundFonts()
+{
+    rescan();
+}
+
 muse::async::Notification MidiLibrary::soundFontsChanged() const
 {
     return m_soundFontsChanged;
@@ -422,11 +427,47 @@ muse::Ret MidiLibrary::importSoundFont(const muse::io::path_t& file)
     return muse::make_ok();
 }
 
+const std::map<std::string, PatternIndexEntry>& MidiLibrary::patternIndex(const QString& root) const
+{
+    const QFileInfo fi(QDir(root).absoluteFilePath("library.json"));
+    CachedIndex& cached = m_patternIndexes[root];
+    const QDateTime modified = fi.exists() ? fi.lastModified() : QDateTime();
+    if (cached.modified != modified || (!modified.isValid() && !cached.entries.empty())) {
+        cached.modified = modified;
+        cached.entries = modified.isValid() ? parsePatternIndex(readFile(fi.absoluteFilePath()))
+                         : std::map<std::string, PatternIndexEntry>();
+    }
+    return cached.entries;
+}
+
+void MidiLibrary::inferPatternFacts(MidiPattern& pattern) const
+{
+    pattern.role = patternRoleForKind(pattern.kind);
+    pattern.source = "user";
+    const QDateTime modified = QFileInfo(QString::fromStdString(pattern.path)).lastModified();
+    CachedFacts& cached = m_patternFacts[pattern.path];
+    if (cached.modified != modified) {
+        cached.modified = modified;
+        std::vector<PatternNote> notes;
+        int beatsPerBar = 4;
+        cached.facts = readPatternFileNotes(pattern.path, notes, beatsPerBar)
+                       ? inferPatternTags(notes, beatsPerBar, isDrumPattern(pattern)) : PatternFacts {};
+        cached.beatsPerBar = beatsPerBar;
+        if (notes.empty()) {
+            cached.facts.bars = 0;
+        }
+    }
+    pattern.tags = cached.facts.tags;
+    pattern.bars = cached.facts.bars;
+    pattern.beatsPerBar = cached.beatsPerBar;
+}
+
 std::vector<MidiPattern> MidiLibrary::patterns() const
 {
     std::vector<MidiPattern> result;
     for (const muse::io::path_t& dir : patternDirs()) {
         const QString root = q(dir);
+        const auto& index = patternIndex(root);
         QDirIterator it(root, { "*.mid", "*.midi" }, QDir::Files, QDirIterator::Subdirectories);
         while (it.hasNext()) {
             const QFileInfo fi(it.next());
@@ -435,8 +476,20 @@ std::vector<MidiPattern> MidiLibrary::patterns() const
                 //: Pattern library category for patterns that are not in a sub-folder
                 category = muse::trc("miditrack", "Other");
             }
-            result.push_back({ category, kind, patternDisplayName(fi.fileName().toStdString()),
-                               fi.absoluteFilePath().toStdString() });
+            MidiPattern pattern;
+            pattern.category = category;
+            pattern.kind = kind;
+            pattern.name = patternDisplayName(fi.fileName().toStdString());
+            pattern.path = fi.absoluteFilePath().toStdString();
+            const auto entry = index.find(patternIndexKey(QDir(root).relativeFilePath(fi.absoluteFilePath()).toStdString()));
+            if (entry != index.end()) {
+                pattern.role = patternRoleForKind(kind);
+                pattern.source = "generated";
+                applyPatternIndexEntry(pattern, entry->second);
+            } else {
+                inferPatternFacts(pattern);
+            }
+            result.push_back(std::move(pattern));
         }
     }
     sortPatterns(result);

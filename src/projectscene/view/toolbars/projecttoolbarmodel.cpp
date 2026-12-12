@@ -8,6 +8,8 @@
 #include "effects/effects_base/effectscommands.h"
 #include "project/projectcommands.h"
 #include "projectscene/projectscenecommands.h"
+#include "soundpacks/soundpackscommands.h"
+#include "songgen/songgencommands.h" // daw/main
 
 using namespace au::projectscene;
 using namespace muse::uicomponents;
@@ -32,6 +34,15 @@ void ProjectToolBarModel::load()
     const bool canGetEffects = commandsRegister()->commandInfo(effects::EFFECTS_GET_EFFECTS_COMMAND).isValid();
     if (canGetEffects) {
         commands.push_back(effects::EFFECTS_GET_EFFECTS_COMMAND);
+    }
+
+    // daw/main: optional instrument sounds for MIDI tracks (ADR-0022)
+    if (commandsRegister()->commandInfo(soundpacks::SOUND_PACKS_OPEN_COMMAND).isValid()) {
+        commands.push_back(soundpacks::SOUND_PACKS_OPEN_COMMAND);
+    }
+    // daw/main: random songs (ADR-0023)
+    if (commandsRegister()->commandInfo(songgen::SONGGEN_OPEN_COMMAND).isValid()) {
+        commands.push_back(songgen::SONGGEN_OPEN_COMMAND);
     }
 
     ToolBarItemList items;

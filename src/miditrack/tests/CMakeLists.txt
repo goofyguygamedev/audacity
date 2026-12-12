@@ -17,6 +17,7 @@ set(MODULE_TEST_SRC
     ${CMAKE_CURRENT_LIST_DIR}/midiregionnames_tests.cpp
     ${CMAKE_CURRENT_LIST_DIR}/miditracksound_tests.cpp
     ${CMAKE_CURRENT_LIST_DIR}/builtinpatterns_tests.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/patterntags_tests.cpp
     ${CMAKE_CURRENT_LIST_DIR}/sampleinstrument_tests.cpp
     # AU3 projects need a sample block factory: reuse au3-clip-processing's in-memory test one
     ${CMAKE_SOURCE_DIR}/au3/libraries/au3-clip-processing/tests/MockSampleBlockFactory.cpp
@@ -45,5 +46,6 @@ include(SetupGTest)
 
 # daw/main: the downloaded SoundFonts (gitignored); the synth tests skip when they're missing
 target_compile_definitions(miditrack_tests PRIVATE DAW_TEST_SOUNDFONT_DIR="${CMAKE_SOURCE_DIR}/.ai/soundfonts"
+    DAW_TEST_SOUNDPACK_DIR="${CMAKE_SOURCE_DIR}/.ai/soundpacks-out" # built optional packs (ADR-0022)
     DAW_TEST_PATTERN_DIR="${CMAKE_SOURCE_DIR}/share/patterns")
 target_include_directories(miditrack_tests PRIVATE ${CMAKE_SOURCE_DIR}/au3/libraries/au3-clip-processing/tests)

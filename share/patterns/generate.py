@@ -3,336 +3,30 @@
 Audacity: A Digital Audio Editor
 
 daw/main: generates the built-in MIDI pattern library (Standard MIDI Files, format 0).
-All patterns are original and written here in code; regenerate with:
+All generated patterns are original and written here in code; regenerate with:
     python share/patterns/generate.py
 
 Layout: <Genre>/<Kind>/NN-name.mid. The genre is the first sub-folder and becomes a submenu
-of a MIDI track's pattern picker; the kind (Drums, Bass, Chords, Melodies, Arpeggios) is the
-second. Drum patterns switch the track to a drum kit when inserted.
+of a MIDI track's pattern picker; the kind (Drums, Bass, Chords, Pads, Drones, Melodies,
+Arpeggios) is the second. Drum patterns switch the track to a drum kit when inserted.
 
 Melodic patterns are in C major / A minor: the app transposes them to the project key when
 they are inserted. Drum patterns use General MIDI drum note numbers. Every file is 120 BPM;
 the app keeps the beats and plays them at the project tempo.
+
+The sections: the hand-written genres below, mellow.py (mellow and sustained genres and
+additions), variations.py (section variants of every hand-written pattern) and groove.py
+(recorded drum loops from the Groove MIDI Dataset, CC BY 4.0). library.json is the index.
 """
 import os
-import re
-import shutil
-import struct
 import sys
-from fractions import Fraction
 
-TPQ = 480
-HERE = os.path.dirname(os.path.abspath(__file__))
-KINDS = ("Drums", "Bass", "Chords", "Melodies", "Arpeggios")
+sys.dont_write_bytecode = True  # no __pycache__ in the installed library
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-# ---------------------------------------------------------------- General MIDI drum notes
-KICK, RIM, SNARE, CLAP, FLOOR_TOM_LO, HAT, FLOOR_TOM, PEDAL_HAT = 36, 37, 38, 39, 41, 42, 43, 44
-LOW_TOM, OPEN_HAT, MID_TOM, CRASH, HIGH_TOM, RIDE, CHINA, RIDE_BELL = 45, 46, 47, 49, 50, 51, 52, 53
-TAMBOURINE, COWBELL = 54, 56
-BONGO_HI, BONGO_LO, CONGA_MUTE, CONGA_HI, CONGA_LO = 60, 61, 62, 63, 64
-TIMBALE_HI, TIMBALE_LO, MARACAS, GUIRO_SHORT, GUIRO_LONG, CLAVES = 65, 66, 70, 73, 74, 75
+from patternlib import *  # noqa: E402,F401,F403
 
-# ---------------------------------------------------------------- file writing
-_counters = {}
-_written = []
-_fingerprints = {}
-
-
-def _vlq(n):
-    out = [n & 0x7F]
-    n >>= 7
-    while n:
-        out.append((n & 0x7F) | 0x80)
-        n >>= 7
-    return bytes(reversed(out))
-
-
-def write(genre, kind, slug, notes, drums=False, beats_per_bar=4):
-    """notes: (start_beats, length_beats, pitch, velocity)"""
-    assert kind in KINDS, kind
-    assert notes, slug
-    channel = 9 if drums else 0
-    events = []
-    for start, length, pitch, vel in notes:
-        start = float(start)
-        length = max(0.05, float(length))
-        assert start >= 0 and 0 <= pitch <= 127, (slug, start, pitch)
-        vel = max(1, min(127, int(vel)))
-        events.append((round(start * TPQ), 1, bytes([0x90 | channel, pitch, vel])))
-        events.append((round((start + length) * TPQ), 0, bytes([0x80 | channel, pitch, 0])))
-    events.sort(key=lambda e: (e[0], e[1]))
-
-    # Every pattern must be distinct: no two may have the same notes (onsets and pitches), not
-    # even transposed or with other velocities and lengths.
-    low = min(n[2] for n in notes)
-    fingerprint = (drums, tuple(sorted((round(float(n[0]) * TPQ), n[2] - (0 if drums else low)) for n in notes)))
-    assert fingerprint not in _fingerprints, "%s/%s/%s duplicates %s" % (genre, kind, slug, _fingerprints[fingerprint])
-    _fingerprints[fingerprint] = "%s/%s/%s" % (genre, kind, slug)
-
-    data = b"\x00\xFF\x51\x03" + (500000).to_bytes(3, "big")             # 120 BPM
-    data += b"\x00\xFF\x58\x04" + bytes([beats_per_bar, 2, 0x18, 0x08])  # n/4
-    now = 0
-    for tick, _, msg in events:
-        data += _vlq(tick - now) + msg
-        now = tick
-    data += b"\x00\xFF\x2F\x00"
-
-    folder = os.path.join(HERE, genre, kind)
-    os.makedirs(folder, exist_ok=True)
-    number = _counters.get(folder, 0) + 1
-    _counters[folder] = number
-    path = os.path.join(folder, "%02d-%s.mid" % (number, slug))
-    with open(path, "wb") as f:
-        f.write(b"MThd" + struct.pack(">IHHH", 6, 0, 1, TPQ))
-        f.write(b"MTrk" + struct.pack(">I", len(data)) + data)
-    _written.append((genre, kind, slug, fingerprint))
-
-
-def _clean(s):
-    return s.replace(" ", "").replace("|", "")
-
-
-def swing(notes, amount=1.0, unit=0.5):
-    """Delay notes on every second `unit` by amount * unit / 3 (1.0 = full triplet feel)"""
-    shift = amount * unit / 3
-    out = []
-    for start, length, pitch, vel in notes:
-        pos = start / unit
-        if abs(pos - round(pos)) < 1e-6 and round(pos) % 2 == 1:
-            out.append((start + shift, max(0.05, length - shift), pitch, vel))
-        else:
-            out.append((start, length, pitch, vel))
-    return out
-
-
-# ---------------------------------------------------------------- drums
-DRUM_VEL = {"X": 124, "x": 108, "o": 84, "g": 48}
-
-
-def drums(parts, steps=16, beats=4, bars=None, swing_amt=0.0, swing_unit=0.5, length=None):
-    """parts: {drum note: grid}. A grid has `steps` characters per bar (spaces and | ignored):
-    X accent, x hit, o softer, g ghost, . rest. Grids shorter than the pattern repeat."""
-    grids = {note: _clean(g) for note, g in parts.items()}
-    if length is None:
-        length = min(0.2, 0.8 * beats / steps)
-    longest = max(len(g) for g in grids.values())
-    if bars is None:
-        bars = longest // steps
-    total = bars * steps
-    notes = []
-    for note, grid in grids.items():
-        assert len(grid) % steps == 0 and total % len(grid) == 0, (note, grid)
-        for i in range(total):
-            ch = grid[i % len(grid)]
-            if ch == ".":
-                continue
-            notes.append((i * beats / steps, length, note, DRUM_VEL[ch]))
-    if swing_amt:
-        notes = swing(notes, swing_amt, swing_unit)
-    return notes
-
-
-# ---------------------------------------------------------------- chords
-PITCH_CLASS = {"C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11}
-QUALITIES = {
-    "": [0, 4, 7], "m": [0, 3, 7], "5": [0, 7, 12], "aug": [0, 4, 8], "dim": [0, 3, 6],
-    "sus2": [0, 2, 7], "sus4": [0, 5, 7], "add9": [0, 4, 7, 14], "6": [0, 4, 7, 9], "m6": [0, 3, 7, 9],
-    "7": [0, 4, 7, 10], "maj7": [0, 4, 7, 11], "m7": [0, 3, 7, 10], "m7b5": [0, 3, 6, 10], "dim7": [0, 3, 6, 9],
-    "7sus4": [0, 5, 7, 10], "9": [0, 4, 7, 10, 14], "maj9": [0, 4, 7, 11, 14], "m9": [0, 3, 7, 10, 14],
-    "m11": [0, 3, 7, 10, 14, 17], "13": [0, 4, 10, 14, 21],
-    "madd9": [0, 3, 7, 14], "69": [0, 4, 7, 9, 14], "7b9": [0, 4, 7, 10, 13], "7#9": [0, 4, 7, 10, 15],
-}
-
-
-def _pc(name):
-    pc = PITCH_CLASS[name[0]]
-    if name[1:] == "#":
-        pc += 1
-    elif name[1:] == "b":
-        pc -= 1
-    return pc % 12
-
-
-def parse_chord(symbol):
-    m = re.fullmatch(r"([A-G][#b]?)([^/]*)(?:/([A-G][#b]?))?", symbol)
-    assert m and m.group(2) in QUALITIES, symbol
-    root = _pc(m.group(1))
-    bass = _pc(m.group(3)) if m.group(3) else root
-    return root, m.group(2), bass
-
-
-def parse_prog(prog, beats=4):
-    """"Am F C:2 G:2" -> [("Am", 4), ("F", 4), ("C", 2), ("G", 2)]"""
-    out = []
-    for token in prog.split():
-        if ":" in token:
-            symbol, b = token.split(":")
-            out.append((symbol, float(Fraction(b))))
-        else:
-            out.append((token, beats))
-    return out
-
-
-def voicing(symbol, prev=None, center=62, low=48, high=81):
-    """A close voicing of the chord, near the previous one (smooth voice leading)"""
-    root, quality, _ = parse_chord(symbol)
-    pcs = [(root + iv) % 12 for iv in QUALITIES[quality]]
-    candidates = []
-    for inv in range(len(pcs)):
-        order = pcs[inv:] + pcs[:inv]
-        for base in range(low, low + 24):
-            if base % 12 != order[0]:
-                continue
-            v = [base]
-            for pc in order[1:]:
-                p = v[-1] + 1
-                while p % 12 != pc:
-                    p += 1
-                v.append(p)
-            if v[-1] <= high:
-                candidates.append(v)
-
-    def score(v):
-        mean = sum(v) / len(v)
-        if prev:
-            pm = sum(prev) / len(prev)
-            return abs(mean - pm) + 0.35 * abs(mean - center) + 0.1 * (v[-1] - v[0])
-        return abs(mean - center) + 0.1 * (v[-1] - v[0])
-
-    return min(candidates, key=score)
-
-
-HOLD = "x" + "-" * 63
-
-
-def _hits(rhythm, n):
-    """Yield (step, length_steps, char) for a rhythm cycled over n steps"""
-    seq = (rhythm * (n // len(rhythm) + 1))[:n]
-    i = 0
-    while i < n:
-        ch = seq[i]
-        if ch in ".-":
-            i += 1
-            continue
-        j = i + 1
-        while j < n and seq[j] == "-":
-            j += 1
-        yield i, j - i, ch
-        i = j
-
-
-def comp(prog, rhythm=HOLD, beats=4, vel=80, center=62, steps_per_beat=4, swing_amt=0.0, swing_unit=0.5):
-    """Block chords. rhythm: per chord, on a 16th grid: X accent, x hit, o soft, - hold, . rest.
-    A list of rhythms alternates between chords."""
-    rhythms = [_clean(r) for r in (rhythm if isinstance(rhythm, list) else [rhythm])]
-    notes, t, prev = [], 0.0, None
-    step = 1 / steps_per_beat
-    for ci, (symbol, b) in enumerate(parse_prog(prog, beats)):
-        v = voicing(symbol, prev, center)
-        prev = v
-        for i, ln, ch in _hits(rhythms[ci % len(rhythms)], int(round(b * steps_per_beat))):
-            accent = {"X": 14, "x": 0, "o": -18}[ch]
-            for p in v:
-                notes.append((t + i * step, ln * step * 0.95, p, vel + accent))
-        t += b
-    return swing(notes, swing_amt, swing_unit) if swing_amt else notes
-
-
-# ---------------------------------------------------------------- bass
-BHOLD = "R" + "-" * 63
-
-
-def _in_range(pc, low):
-    return low + (pc - low) % 12
-
-
-def bassline(prog, pattern, beats=4, vel=100, low=33, steps_per_beat=4, swing_amt=0.0, swing_unit=0.5):
-    """pattern (16th grid, cycled per chord): R root (or slash bass), O octave, 3 5 7 6 2 4 chord
-    degrees, L fifth below, b half step below, N/H half step below/above the next chord's root,
-    g/G ghost root/octave, - hold, . rest. A list of patterns alternates between chords."""
-    patterns = [_clean(p) for p in (pattern if isinstance(pattern, list) else [pattern])]
-    chords = parse_prog(prog, beats)
-    notes, t = [], 0.0
-    step = 1 / steps_per_beat
-    for ci, (symbol, b) in enumerate(chords):
-        root, quality, bass = parse_chord(symbol)
-        r = _in_range(root, low)
-        rb = _in_range(bass, low)
-        nroot, _, nbass = parse_chord(chords[(ci + 1) % len(chords)][0])
-        nxt = _in_range(nbass, low)
-        minor = quality.startswith("m") and not quality.startswith("maj")
-        dim = "dim" in quality or "b5" in quality
-        third = 3 if (minor or dim or quality == "5") else 5 if "sus4" in quality else 2 if "sus2" in quality else 4
-        fifth = 6 if dim else 8 if quality == "aug" else 7
-        seventh = 11 if "maj" in quality else 9 if quality == "dim7" else 10
-        tone = {"R": rb, "O": rb + 12, "3": r + third, "5": r + fifth, "7": r + seventh, "6": r + 9,
-                "2": r + 2, "4": r + 5, "L": r + fifth - 12, "b": rb - 1, "N": nxt - 1, "H": nxt + 1,
-                "g": rb, "G": rb + 12}
-        for i, ln, ch in _hits(patterns[ci % len(patterns)], int(round(b * steps_per_beat))):
-            ghost = ch in "gG"
-            notes.append((t + i * step, (0.3 if ghost else ln * 0.92) * step, tone[ch], vel - (40 if ghost else 0)))
-        t += b
-    return swing(notes, swing_amt, swing_unit) if swing_amt else notes
-
-
-def walking(prog, vel=92, low=33):
-    """Quarter-note walking bass with chromatic approach notes into the next chord"""
-    return bassline(prog, ["R---3---5---N---", "R---5---6---H---", "R---3---5---N---", "R---7---5---N---"],
-                    vel=vel, low=low)
-
-
-# ---------------------------------------------------------------- melodies and arpeggios
-def note(name):
-    m = re.fullmatch(r"([A-G][#b]?)(-?\d)", name)
-    assert m, name
-    return 12 * (int(m.group(2)) + 1) + _pc(m.group(1)) + (12 if m.group(1) == "B#" else 0)
-
-
-def mel(text, vel=92, gate=0.92, swing_amt=0.0, swing_unit=0.5, bar=4):
-    """"E5:1 D5:.5 r:.5 | ..." (lengths in beats, fractions allowed). Every bar between | marks
-    must be `bar` beats long, and the whole melody a whole number of bars."""
-    t, bar_start, out = Fraction(0), Fraction(0), []
-    for token in text.split():
-        if token == "|":
-            assert t - bar_start == bar, ("bar of %s beats" % float(t - bar_start), text[:60])
-            bar_start = t
-            continue
-        pitch, length = token.split(":")
-        length = Fraction(length)
-        if pitch != "r":
-            out.append((float(t), float(length) * gate, note(pitch), vel))
-        t += length
-    assert (t - bar_start == bar) if bar_start else (t % bar == 0), ("length %s beats" % float(t), text[:60])
-    return swing(out, swing_amt, swing_unit) if swing_amt else out
-
-
-def eighths(text, length="1/3"):
-    """Gives every note in `text` without a length the same length (jig triplets by default)"""
-    return " ".join(t if t == "|" or ":" in t else t + ":" + length for t in text.split())
-
-
-def arp(prog, order, step=0.25, beats=4, vel=82, center=62, gate=0.9, swing_amt=0.0, swing_unit=0.5):
-    """order: indices into the chord tones over three octaves (None = rest)"""
-    notes, t, prev = [], 0.0, None
-    for symbol, b in parse_prog(prog, beats):
-        v = voicing(symbol, prev, center)
-        prev = v
-        tones = v + [p + 12 for p in v] + [p + 24 for p in v]
-        n = int(round(b / step))
-        for k in range(n):
-            idx = order[k % len(order)]
-            if idx is None:
-                continue
-            accent = 10 if abs((k * step) % 1) < 1e-6 else 0
-            notes.append((t + k * step, step * gate, tones[idx], vel + accent))
-        t += b
-    return swing(notes, swing_amt, swing_unit) if swing_amt else notes
-
-
-# ---------------------------------------------------------------- start from a clean tree
-for entry in os.listdir(HERE):
-    if os.path.isdir(os.path.join(HERE, entry)) and not entry.startswith((".", "__")):
-        shutil.rmtree(os.path.join(HERE, entry))
+start()
 
 # ================================================================ Drum & Bass
 G = "Drum & Bass"
@@ -584,7 +278,7 @@ write(G, "Drums", "jazz-waltz", drums({
       drums=True, beats_per_bar=3)
 write(G, "Drums", "fusion-sixteenths", drums({
     KICK: "x... ..x. ..x. .x..", SNARE: ".... x..g .g.. x..g", HAT: "xooo xooo xooo xooo"}), drums=True)
-write(G, "Bass", "walking-ii-V-I", walking("Dm7 G7 Cmaj7 Cmaj7"))
+write(G, "Bass", "walking-ii-V-I", walking("Dm7 G7 Cmaj7 Cmaj7"), tags=("-dark", "cheerful"))
 write(G, "Bass", "walking-turnaround", walking("Cmaj7 Am7 Dm7 G7"))
 write(G, "Bass", "two-feel", bassline("Cmaj7 Am7 Dm7 G7", "R--- ---- 5--- ----", vel=90))
 write(G, "Bass", "minor-walking", walking("Bm7b5 E7 Am7 Am7"))
@@ -1092,20 +786,28 @@ write(G, "Melodies", "slow-air",
 write(G, "Arpeggios", "fingerpicking", arp("C G/B Am Em/G F C/E Dm G", [0, 4, 2, 5, 1, 4, 2, 5], beats=2, center=58, vel=74))
 write(G, "Arpeggios", "harp-triplets", arp("Am G C Em", [0, 2, 4, 3, 1, 2], step=Fraction(1, 3), center=60, vel=72))
 
-# ---------------------------------------------------------------- summary
-per_genre = {}
-for genre, kind, _, _ in _written:
-    per_genre[genre] = per_genre.get(genre, 0) + 1
-for genre in sorted(per_genre):
-    print("%-22s %3d" % (genre, per_genre[genre]))
-print("%d patterns written to %s" % (len(_written), HERE))
+# ---------------------------------------------------------------- the rest of the library
+import mellow  # noqa: E402
+import driving  # noqa: E402
 
-if "--similar" in sys.argv:
-    # Pairs of the same kind that share most of their notes (a hint for near-duplicates)
-    sets = [(g, k, n, set(fp[1])) for g, k, n, fp in _written]
-    for i, (g1, k1, n1, a) in enumerate(sets):
-        for g2, k2, n2, b in sets[i + 1:]:
-            if k1 == k2:
-                score = len(a & b) / len(a | b)
-                if score >= 0.6:
-                    print("%.2f  %s/%s  ~  %s/%s  (%s)" % (score, g1, n1, g2, n2, k1))
+mellow.generate()
+driving.generate()
+import variations  # noqa: E402
+
+variations.generate()
+
+import groove  # noqa: E402
+
+GROOVE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".ai", "datasets", "groove-download",
+                      "extracted", "groove")
+if "--groove" in sys.argv:
+    GROOVE = sys.argv[sys.argv.index("--groove") + 1]
+if "--without-groove" in sys.argv:
+    print("groove: left out (--without-groove): the recorded drum loops are missing from this library")
+elif os.path.exists(os.path.join(GROOVE, "info.csv")):
+    groove.generate(GROOVE)
+else:
+    sys.exit("The Groove MIDI Dataset is missing (%s). Download groove-v1.0.0-midionly.zip from "
+             "https://magenta.tensorflow.org/datasets/groove and unzip it there, pass --groove <folder>, or "
+             "--without-groove to leave the recorded drum loops out." % os.path.normpath(GROOVE))
+finish()

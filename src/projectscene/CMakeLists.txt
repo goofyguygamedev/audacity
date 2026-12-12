@@ -101,6 +101,8 @@ set(MODULE_SRC
     ${CMAKE_CURRENT_LIST_DIR}/view/trackspanel/realtimeeffectsectionmodel.h
     ${CMAKE_CURRENT_LIST_DIR}/view/trackspanel/paneltrackslistmodel.cpp
     ${CMAKE_CURRENT_LIST_DIR}/view/trackspanel/paneltrackslistmodel.h
+    ${CMAKE_CURRENT_LIST_DIR}/view/trackspanel/trackscollapsemodel.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/view/trackspanel/trackscollapsemodel.h
 
     ${CMAKE_CURRENT_LIST_DIR}/view/toolbars/projecttoolbarmodel.cpp
     ${CMAKE_CURRENT_LIST_DIR}/view/toolbars/projecttoolbarmodel.h
@@ -249,6 +251,12 @@ set(MODULE_SRC
 
     ${CMAKE_CURRENT_LIST_DIR}/view/historypanel/historypanelmodel.cpp
     ${CMAKE_CURRENT_LIST_DIR}/view/historypanel/historypanelmodel.h
+    ${CMAKE_CURRENT_LIST_DIR}/view/librarypanel/librarypanelmodel.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/view/librarypanel/librarypanelmodel.h
+    ${CMAKE_CURRENT_LIST_DIR}/view/soundpacks/soundpacksmodel.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/view/soundpacks/soundpacksmodel.h
+    ${CMAKE_CURRENT_LIST_DIR}/view/randomsong/randomsongmodel.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/view/randomsong/randomsongmodel.h
 
     ${CMAKE_CURRENT_LIST_DIR}/view/trackruler/dblogmonoruler.cpp
     ${CMAKE_CURRENT_LIST_DIR}/view/trackruler/dblogmonoruler.h
@@ -296,6 +304,9 @@ set(MODULE_LINK
         au3-project
         au3-wave-track-paint
         au3-note-track # daw/main: the MIDI header keyboard previews notes through the live synth
+        musiclibrary # daw/main: Library panel search (ADR-0021)
+        soundpacks # daw/main: the Sound packs window (ADR-0022)
+        songgen # daw/main: the Create random song panel (ADR-0023)
         Qt::Quick
 )
 

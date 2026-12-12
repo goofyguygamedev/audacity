@@ -115,6 +115,20 @@ void TrackViewStateModel::resetTrackHeight()
     }
 }
 
+void TrackViewStateModel::toggleCollapsed()
+{
+    IProjectViewStatePtr vs = viewState();
+    if (!vs || m_trackId == -1) {
+        return;
+    }
+
+    if (vs->isTrackCollapsed(m_trackId).val) {
+        vs->expandTrack(m_trackId);
+    } else {
+        vs->collapseTrack(m_trackId);
+    }
+}
+
 void TrackViewStateModel::setHeaderContentHeight(int height)
 {
     IProjectViewStatePtr vs = viewState();

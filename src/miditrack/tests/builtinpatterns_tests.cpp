@@ -55,19 +55,19 @@ std::vector<BuiltInPattern> builtInPatterns()
 TEST(BuiltInPatterns, EveryPatternHasAGenreAndAKnownKind)
 {
     const auto patterns = builtInPatterns();
-    ASSERT_GE(patterns.size(), 350u);
+    ASSERT_GE(patterns.size(), 3500u);
 
     std::map<std::string, int> perGenre;
     for (const auto& p : patterns) {
         EXPECT_FALSE(p.pattern.category.empty()) << p.file;
         const int kind = patternKindOrder(p.pattern.kind);
-        EXPECT_TRUE(kind >= 0 && kind <= 4) << "unknown kind '" << p.pattern.kind << "': " << p.file;
+        EXPECT_TRUE(kind >= 0 && kind <= 6) << "unknown kind '" << p.pattern.kind << "': " << p.file;
         EXPECT_FALSE(p.pattern.name.empty()) << p.file;
         ++perGenre[p.pattern.category];
     }
-    EXPECT_GE(perGenre.size(), 20u);
+    EXPECT_GE(perGenre.size(), 30u);
     for (const auto& [genre, count] : perGenre) {
-        EXPECT_GE(count, 8) << genre;
+        EXPECT_GE(count, 30) << genre;
     }
 }
 

@@ -199,6 +199,27 @@ ListItemBlank {
                     }
                 }
 
+                // daw/main: quick collapse / expand
+                FlatButton {
+                    id: collapseButton
+
+                    Layout.preferredWidth: 20
+                    Layout.preferredHeight: 20
+
+                    transparent: true
+                    icon: root.collapsed ? IconCode.TRACKS_EXPAND : IconCode.TRACKS_COLLAPSE
+                    toolTipTitle: root.collapsed ? qsTrc("projectscene", "Expand track") : qsTrc("projectscene", "Collapse track")
+
+                    navigation.panel: root.headerNavigationPanel
+                    navigation.order: title.navigation.order
+                    navigation.accessible.name: toolTipTitle
+
+                    onClicked: {
+                        root.selectionRequested(true)
+                        root.trackViewState.toggleCollapsed()
+                    }
+                }
+
                 // daw/main
                 Loader {
                     id: titleExtraControls

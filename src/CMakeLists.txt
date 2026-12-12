@@ -84,6 +84,18 @@ if (MUSE_MODULE_MIDI AND AU_BUILD_EFFECTS_MODULE)
     add_subdirectory(effectcurves)
 endif()
 
+# daw/main: the Library panel's search, favourites and recents
+set(AU_BUILD_MUSICLIBRARY_TESTS ${MUSE_ENABLE_UNIT_TESTS})
+add_subdirectory(musiclibrary)
+if (MUSE_MODULE_MIDI) # daw/main: optional sound packs (ADR-0022); needs miditrack
+    set(AU_BUILD_SOUNDPACKS_TESTS ${MUSE_ENABLE_UNIT_TESTS})
+    add_subdirectory(soundpacks)
+endif()
+if (MUSE_MODULE_MIDI) # daw/main: random song generator (ADR-0023); needs miditrack
+    set(AU_BUILD_SONGGEN_TESTS ${MUSE_ENABLE_UNIT_TESTS})
+    add_subdirectory(songgen)
+endif()
+
 add_subdirectory(importexport)
 
 add_subdirectory(uicomponents)

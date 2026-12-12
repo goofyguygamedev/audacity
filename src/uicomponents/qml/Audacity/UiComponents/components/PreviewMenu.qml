@@ -43,6 +43,8 @@ MenuView {
 
     signal handleMenuItem(string itemId)
     signal previewMenuItem(string itemId)
+    //! daw/main: the star of an item that has `favourite` (true/false) was clicked
+    signal favouriteMenuItem(string itemId)
     signal openPrevMenu()
     signal openNextMenu()
 
@@ -53,9 +55,47 @@ MenuView {
 
     //! The id of the item being previewed (it shows a stop button); this menu's submenus follow it
     property string previewingId: ""
+    //! daw/main: items with `lazySubmenu` get their submenu from this function (id -> items) when it
+    //! opens, so the menu needn't carry every submenu (reading a big menu in QML copies all of it)
+    property var subMenuProvider: null
+    //! Read once per model: delegates reading root.model would each copy the whole menu
+    property bool modelHasGet: false
+    //! Counted once per model, for the list's height (counting in its binding copied the model again
+    //! for every row as the rows were made)
+    property int modelItemCount: 0
+    property int modelSeparatorCount: 0
+
     //! Room for the preview buttons, when the menu has any
     property bool hasPreviewItems: false
-    readonly property int previewButtonSpace: hasPreviewItems ? 30 : 0
+    property bool hasFavouriteItems: false
+    readonly property int previewButtonSpace: (hasPreviewItems ? 30 : 0) + (hasFavouriteItems ? 26 : 0)
+
+    //! The submenu window (one per menu; moving between submenus swaps its items)
+    function makeSubMenuLoader() {
+        var menuLoaderComponent = Qt.createComponent("PreviewMenuLoader.qml")
+        var subLoader = menuLoaderComponent.createObject(root.window)
+        subLoader.previewingId = Qt.binding(function() { return root.previewingId })
+        subLoader.subMenuProvider = Qt.binding(function() { return root.subMenuProvider })
+        subLoader.previewMenuItem.connect(function(itemId) {
+            root.previewMenuItem(itemId)
+        })
+        subLoader.favouriteMenuItem.connect(function(itemId) {
+            root.favouriteMenuItem(itemId)
+        })
+        subLoader.menuAnchorItem = root.anchorItem
+        subLoader.hasSiblingMenus = root.hasSiblingMenus
+        subLoader.handleMenuItem.connect(function(itemId) {
+            root.handleMenuItem(itemId)
+        })
+        subLoader.closed.connect(function(force) {
+            if (force) {
+                root.close(true)
+                root.openNextMenu()
+            }
+        })
+        return subLoader
+    }
+
 
     signal loaded()
 
@@ -246,26 +286,7 @@ MenuView {
         }
 
         Component.onCompleted: {
-            var menuLoaderComponent = Qt.createComponent("PreviewMenuLoader.qml");
-            root.subMenuLoader = menuLoaderComponent.createObject(root.window)
-            root.subMenuLoader.previewingId = Qt.binding(function() { return root.previewingId })
-
-            root.subMenuLoader.previewMenuItem.connect(function(itemId) {
-                root.previewMenuItem(itemId)
-            })
-            root.subMenuLoader.menuAnchorItem = root.anchorItem
-            root.subMenuLoader.hasSiblingMenus = root.hasSiblingMenus
-
-            root.subMenuLoader.handleMenuItem.connect(function(itemId) {
-                root.handleMenuItem(itemId)
-            })
-
-            root.subMenuLoader.closed.connect(function(force) {
-                if (force) {
-                    root.close(true)
-                    root.openNextMenu()
-                }
-            })
+            root.subMenuLoader = root.makeSubMenuLoader()
 
             shortcutOverrideModel.init()
         }
@@ -378,26 +399,17 @@ MenuView {
             // calculation occurs with an error (by default, the delegate height is taken
             // as the item height). Let's manually calculate the height...
             readonly property int actualHeight: {
-                const model = listView.model
-                if (!Boolean(model)) {
+                if (root.modelItemCount === 0) {
                     return 0
                 }
 
-                var separatorCount = 0
-                for (let i = 0; i < model.length; i++) {
-                    let item = Boolean(model.get) ? model.get(i).item : model[i]
-                    if (!Boolean(item.title)) {
-                        separatorCount++
-                    }
-                }
-
                 var itemHeight = 0
-                for(var child in listView.contentItem.children) {
+                for (var child in listView.contentItem.children) {
                     itemHeight = Math.max(itemHeight, listView.contentItem.children[child].height)
                 }
 
-                const totalItemsHeight = itemHeight * (model.length - separatorCount)
-                const totalSeparatorsHeight = separatorCount * prv.separatorHeight
+                const totalItemsHeight = itemHeight * (root.modelItemCount - root.modelSeparatorCount)
+                const totalSeparatorsHeight = root.modelSeparatorCount * prv.separatorHeight
                 const totalMarginsHeight = listView.anchors.topMargin + listView.anchors.bottomMargin
 
                 return totalItemsHeight + totalSeparatorsHeight + totalMarginsHeight
@@ -412,19 +424,32 @@ MenuView {
             model: filteredModel.filteredModel
 
             onModelChanged: {
-                root.menuMetrics = root.menuMetricsComponent.createObject(root)
-                root.menuMetrics.calculate(listView.model)
+                const model = listView.model
+                root.modelHasGet = Boolean(model) && Boolean(model.get)
+                // daw/main: one MenuMetrics per menu (muse made a new one, with its own test row, on every
+                // model change and never freed the old ones)
+                if (!Boolean(root.menuMetrics)) {
+                    root.menuMetrics = root.menuMetricsComponent.createObject(root)
+                }
+                root.menuMetrics.calculate(model)
 
                 var previews = false
-                const model = listView.model
-                for (let i = 0; Boolean(model) && i < model.length; i++) {
-                    let item = Boolean(model.get) ? model.get(i).item : model[i]
-                    if (Boolean(item) && Boolean(item.preview)) {
-                        previews = true
-                        break
+                var stars = false
+                var separators = 0
+                const count = Boolean(model) ? model.length : 0
+                for (let i = 0; i < count; i++) {
+                    let item = root.modelHasGet ? model.get(i).item : model[i]
+                    if (!Boolean(item) || !Boolean(item.title)) {
+                        separators++
+                    } else {
+                        previews = previews || Boolean(item.preview)
+                        stars = stars || item.favourite !== undefined
                     }
                 }
+                root.modelSeparatorCount = separators
+                root.modelItemCount = count
                 root.hasPreviewItems = previews
+                root.hasFavouriteItems = stars
             }
 
             // It would be preferable to use a Column for this but, due to the height problems outlined
@@ -502,7 +527,7 @@ MenuView {
                 required property var model
                 required property int index
 
-                readonly property var modelData: Boolean(root.model.get) ? model.item : model.modelData
+                readonly property var modelData: root.modelHasGet ? model.item : model.modelData
                 readonly property bool isSeparator: !(modelData?.title)
 
                 sourceComponent: isSeparator ? separatorComp : menuItemComp
@@ -556,8 +581,11 @@ MenuView {
 
                             item.navigation.requestActive()
 
+                            const lazyId = Boolean(root.subMenuProvider) ? (loader.modelData?.lazySubmenu ?? "") : ""
+                            const items = lazyId !== "" ? root.subMenuProvider(lazyId) : subMenuItems
+
                             root.subMenuLoader.parent = item
-                            root.subMenuLoader.open(subMenuItems)
+                            root.subMenuLoader.open(items)
                         }
 
                         onCloseSubMenuRequested: {
@@ -571,14 +599,63 @@ MenuView {
                             root.handleMenuItem(itemId)
                         }
 
-                        // daw/main: the preview button, above the item's own mouse area (z 1000)
-                        FlatButton {
-                            id: previewButton
-
-                            readonly property bool isPreviewing: root.previewingId !== "" && root.previewingId === (loader.modelData?.id ?? "")
-
+                        // daw/main: the star (favourite) left of the play button, for items with `favourite`.
+                        // It changes at once; the menu shows the new order the next time it opens.
+                        Loader {
                             z: 1001
-                            visible: Boolean(loader.modelData?.preview)
+                            active: loader.modelData?.favourite !== undefined
+
+                            anchors.right: parent.right
+                            anchors.rightMargin: 4 + (root.hasPreviewItems ? 28 : 0)
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 24
+                            height: 24
+
+                            sourceComponent: Item {
+                                id: starButton
+
+                                property bool toggled: false // clicked since the menu was built
+                                readonly property bool isFavourite: Boolean(loader.modelData?.favourite) !== toggled
+                                readonly property string toolTip: isFavourite
+                                                                  //: Tooltip of the star next to a pattern or sound in a menu
+                                                                  ? qsTrc("uicomponents", "Remove from favourites")
+                                                                  //: Tooltip of the star next to a pattern or sound in a menu
+                                                                  : qsTrc("uicomponents", "Add to favourites")
+
+                                StyledIconLabel {
+                                    anchors.centerIn: parent
+                                    iconCode: IconCode.STAR
+                                    color: starButton.isFavourite ? ui.theme.accentColor : ui.theme.fontPrimaryColor
+                                    opacity: starButton.isFavourite || starMouseArea.containsMouse ? 1 : 0.35
+                                }
+
+                                MouseArea {
+                                    id: starMouseArea
+
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+
+                                    onClicked: {
+                                        starButton.toggled = !starButton.toggled
+                                        root.favouriteMenuItem(loader.modelData.id)
+                                    }
+
+                                    onContainsMouseChanged: {
+                                        if (containsMouse) {
+                                            ui.tooltip.show(starButton, starButton.toolTip)
+                                        } else {
+                                            ui.tooltip.hide(starButton)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // daw/main: the preview button, above the item's own mouse area (z 1000); made only
+                        // for items that have one (a FlatButton per row made big menus slow to open)
+                        Loader {
+                            z: 1001
+                            active: Boolean(loader.modelData?.preview)
 
                             anchors.right: parent.right
                             anchors.rightMargin: 4
@@ -586,19 +663,46 @@ MenuView {
                             width: 24
                             height: 24
 
-                            transparent: !isPreviewing
-                            accentButton: isPreviewing
-                            icon: isPreviewing ? IconCode.STOP_FILL : IconCode.PLAY_FILL
+                            // A light button (a FlatButton per row made each submenu slow to open while
+                            // hovering through a menu): mouse only, like before
+                            sourceComponent: Rectangle {
+                                id: previewButton
 
-                            toolTipTitle: isPreviewing
-                                          //: Tooltip of the button that stops a pattern preview in the pattern picker
-                                          ? qsTrc("uicomponents", "Stop preview")
-                                          //: Tooltip of the play button next to a pattern in the pattern picker
-                                          : qsTrc("uicomponents", "Preview")
-                            navigation.accessible.name: toolTipTitle + " " + (loader.modelData?.title ?? "")
+                                readonly property bool isPreviewing: root.previewingId !== "" && root.previewingId === (loader.modelData?.id ?? "")
+                                readonly property string toolTip: isPreviewing
+                                                                  //: Tooltip of the button that stops a preview in a menu (patterns, instruments, sounds)
+                                                                  ? qsTrc("uicomponents", "Stop preview")
+                                                                  //: Tooltip of the play button next to a pattern, instrument or sound in a menu
+                                                                  : qsTrc("uicomponents", "Preview")
 
-                            onClicked: {
-                                root.previewMenuItem(loader.modelData.id)
+                                radius: 3
+                                color: isPreviewing ? ui.theme.accentColor
+                                                    : previewMouseArea.containsMouse ? Utils.colorWithAlpha(ui.theme.buttonColor, ui.theme.buttonOpacityHover)
+                                                                                     : "transparent"
+
+                                StyledIconLabel {
+                                    anchors.centerIn: parent
+                                    iconCode: previewButton.isPreviewing ? IconCode.STOP_FILL : IconCode.PLAY_FILL
+                                }
+
+                                MouseArea {
+                                    id: previewMouseArea
+
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+
+                                    onClicked: {
+                                        root.previewMenuItem(loader.modelData.id)
+                                    }
+
+                                    onContainsMouseChanged: {
+                                        if (containsMouse) {
+                                            ui.tooltip.show(previewButton, previewButton.toolTip)
+                                        } else {
+                                            ui.tooltip.hide(previewButton)
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
