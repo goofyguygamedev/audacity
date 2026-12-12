@@ -37,6 +37,7 @@
 #include "projectscene/projectscenecommands.h"
 #include "record/recordcommands.h"
 #include "trackedit/trackeditcommands.h"
+#include "miditrack/miditracktransposecommands.h" // daw/main
 
 #include "muse_framework_config.h"
 
@@ -378,6 +379,15 @@ MenuItem* AppMenuModel::makeTracksMenu()
         makeSeparator(),
         makeMenuItem(trackedit::TRACKEDIT_TRACK_DUPLICATE_COMMAND),
         // makeMenuItem("remove-tracks"),
+        makeSeparator(),
+        // daw/main: transpose the whole project (MIDI octaves, or the key by a semitone)
+        makeMenu(TranslatableString("appshell-menu-tracks", "Transpose project"), {
+            makeMenuItem(miditrack::MIDITRACK_PROJECT_OCTAVE_UP_COMMAND),
+            makeMenuItem(miditrack::MIDITRACK_PROJECT_OCTAVE_DOWN_COMMAND),
+            makeSeparator(),
+            makeMenuItem(miditrack::MIDITRACK_PROJECT_SEMITONE_UP_COMMAND),
+            makeMenuItem(miditrack::MIDITRACK_PROJECT_SEMITONE_DOWN_COMMAND),
+        }, "menu-transpose-project"),
         makeSeparator(),
         makeMenu(TranslatableString("appshell-menu-mix", "Mix"), makeMixItems(), "menu-mix"),
     };

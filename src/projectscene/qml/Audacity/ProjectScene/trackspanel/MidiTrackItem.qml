@@ -107,21 +107,68 @@ TrackItem {
                     width: controlsFlickable.width - (scrollZone.overflows ? 8 : 0)
                     spacing: 2
 
-                    // The track's own key, on its own row so its name fits
-                    StyledDropdown {
+                    // The track's own key, and octave down/up (the key stays)
+                    RowLayout {
                         Layout.fillWidth: true
+                        spacing: 2
 
-                        model: Boolean(root.item) ? root.item.trackKeys : []
-                        currentIndex: Boolean(root.item) ? root.item.trackKeyIndex : 0
+                        StyledDropdown {
+                            Layout.fillWidth: true
 
-                        navigation.panel: root.headerNavigationPanel
-                        navigation.order: root.extraControlsNavigationStart + 1
-                        //: Accessibility name of a MIDI track's key dropdown
-                        navigation.accessible.name: qsTrc("projectscene", "Track key")
+                            model: Boolean(root.item) ? root.item.trackKeys : []
+                            currentIndex: Boolean(root.item) ? root.item.trackKeyIndex : 0
 
-                        onActivated: function (index, value) {
-                            if (Boolean(root.item)) {
-                                root.item.chooseTrackKey(index)
+                            navigation.panel: root.headerNavigationPanel
+                            navigation.order: root.extraControlsNavigationStart + 1
+                            //: Accessibility name of a MIDI track's key dropdown
+                            navigation.accessible.name: qsTrc("projectscene", "Track key")
+
+                            onActivated: function (index, value) {
+                                if (Boolean(root.item)) {
+                                    root.item.chooseTrackKey(index)
+                                }
+                            }
+                        }
+
+                        FlatButton {
+                            Layout.preferredWidth: 24
+                            Layout.preferredHeight: 24
+
+                            icon: IconCode.ARROW_DOWN
+                            //: Tooltip of a button in a MIDI track header
+                            toolTipTitle: qsTrc("projectscene", "Octave down")
+                            //: Tooltip description of a button in a MIDI track header
+                            toolTipDescription: qsTrc("projectscene", "Move this track's notes down an octave. More in the track menu › Transpose")
+
+                            navigation.panel: root.headerNavigationPanel
+                            navigation.order: root.extraControlsNavigationStart + 1
+                            navigation.accessible.name: qsTrc("projectscene", "Octave down")
+
+                            onClicked: {
+                                if (Boolean(root.item)) {
+                                    root.item.transposeTrack(-12)
+                                }
+                            }
+                        }
+
+                        FlatButton {
+                            Layout.preferredWidth: 24
+                            Layout.preferredHeight: 24
+
+                            icon: IconCode.ARROW_UP
+                            //: Tooltip of a button in a MIDI track header
+                            toolTipTitle: qsTrc("projectscene", "Octave up")
+                            //: Tooltip description of a button in a MIDI track header
+                            toolTipDescription: qsTrc("projectscene", "Move this track's notes up an octave. More in the track menu › Transpose")
+
+                            navigation.panel: root.headerNavigationPanel
+                            navigation.order: root.extraControlsNavigationStart + 1
+                            navigation.accessible.name: qsTrc("projectscene", "Octave up")
+
+                            onClicked: {
+                                if (Boolean(root.item)) {
+                                    root.item.transposeTrack(12)
+                                }
                             }
                         }
                     }
@@ -255,6 +302,7 @@ TrackItem {
                             //: Title of a MIDI track's pattern picker
                             current: qsTrc("projectscene", "Add pattern…")
                             model: Boolean(root.item) ? root.item.patternMenu : []
+                            previewingId: Boolean(root.item) ? root.item.previewingPatternId : ""
 
                             navigation.panel: root.headerNavigationPanel
                             navigation.order: root.extraControlsNavigationStart
@@ -265,6 +313,24 @@ TrackItem {
                             onHandleMenuItem: function (itemId) {
                                 if (Boolean(root.item)) {
                                     root.item.handlePatternMenuItem(itemId)
+                                }
+                            }
+
+                            // The play button next to each pattern; the preview stops when the menu closes
+                            onPreviewMenuItem: function (itemId) {
+                                if (Boolean(root.item)) {
+                                    root.item.togglePatternPreview(itemId)
+                                }
+                            }
+
+                            onIsOpenedChanged: {
+                                if (!Boolean(root.item)) {
+                                    return
+                                }
+                                if (isOpened) {
+                                    root.item.preparePatternPreview()
+                                } else {
+                                    root.item.stopPatternPreview()
                                 }
                             }
                         }

@@ -49,13 +49,13 @@ std::unique_ptr<Mixer> ExportPluginHelpers::CreateMixer(
     for (auto pTrack: ExportUtils::FindExportWaveTracks(tracks, selectionOnly)) {
         inputs.emplace_back(
             PlayableSequenceFactory::Create(*pTrack, pTrack->GetClipInterfaces()),
-            GetEffectStages(*pTrack));
+            GetEffectStages(*pTrack, startTime /* daw/main: effect curves */));
     }
     // daw/main: MIDI tracks, after the audio tracks (the exporter's channel mapping assumes this order)
     if (const auto& factory = OtherFactory()) {
         for (auto pTrack : ExportUtils::FindExportOtherPlayableTracks(tracks, selectionOnly)) {
             if (auto seq = factory(*pTrack, outRate)) {
-                inputs.emplace_back(std::move(seq), GetChannelGroupEffectStages(*pTrack));
+                inputs.emplace_back(std::move(seq), GetChannelGroupEffectStages(*pTrack, startTime));
             }
         }
     }

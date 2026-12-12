@@ -1401,6 +1401,8 @@ bool AudioIO::AllocateBuffers(
                 mMetronome.Prepare(mRate);
                 mMetronomeBuffer.clear();
                 mMetronomeBuffer.reserve(playbackBufferSize);
+                mSliceFrameTimes.clear(); // daw/main
+                mSliceFrameTimes.reserve(playbackBufferSize);
 
                 // Always make at least one playback buffer, in case of
                 // MIDI playback without any audio
@@ -2123,6 +2125,8 @@ bool AudioIO::ProcessPlaybackSlices(
         processingBufferOffsets[n] = mProcessingBuffers[n].size();
     }
 
+    mSliceFrameTimes.clear(); // daw/main: effect curves
+
     do {
         const auto slice
             =policy.GetPlaybackSlice(mPlaybackSchedule, available);
@@ -2157,6 +2161,17 @@ bool AudioIO::ProcessPlaybackSlices(
                                   mMetronomeGain.load(std::memory_order_relaxed));
             } else {
                 mMetronome.Reset();
+            }
+        }
+
+        // daw/main: effect curves. The timeline time of each frame of this slice, in the order the
+        // processing buffers get them (time is linear within a slice; trailing silence keeps the end time).
+        if (frames > 0 && !mPlaybackSequences.empty()) {
+            const double sliceEndTime = mPlaybackSchedule.mTimeQueue.GetLastTime();
+            const double secondsPerFrame
+                = toProduce > 0 ? (sliceEndTime - sliceStartTime) / toProduce : 0.0;
+            for (size_t k = 0; k < frames; ++k) {
+                mSliceFrameTimes.push_back(k < toProduce ? sliceStartTime + k * secondsPerFrame : sliceEndTime);
             }
         }
 
@@ -2262,7 +2277,9 @@ bool AudioIO::ProcessPlaybackSlices(
                                                          mScratchPointers.data(),
                                                          // The single dummy output buffer:
                                                          mScratchPointers[mNumPlaybackChannels],
-                                                         mNumPlaybackChannels, len);
+                                                         mNumPlaybackChannels, len,
+                                                         // daw/main: effect curves
+                                                         mSliceFrameTimes.size() >= len ? mSliceFrameTimes.data() : nullptr);
                 // Check for asynchronous user changes in mute, solo status
                 const auto silenced = SequenceShouldBeSilent(*seq);
                 for (int i = 0; i < seq->NChannels(); ++i) {

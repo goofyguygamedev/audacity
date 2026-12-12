@@ -78,6 +78,12 @@ if (AU_BUILD_EFFECTS_MODULE)
     add_subdirectory(effects)
 endif()
 
+# daw/main: effect curves on audio clips and MIDI loop boxes
+if (MUSE_MODULE_MIDI AND AU_BUILD_EFFECTS_MODULE)
+    set(AU_BUILD_EFFECTCURVES_TESTS ${MUSE_ENABLE_UNIT_TESTS})
+    add_subdirectory(effectcurves)
+endif()
+
 add_subdirectory(importexport)
 
 add_subdirectory(uicomponents)

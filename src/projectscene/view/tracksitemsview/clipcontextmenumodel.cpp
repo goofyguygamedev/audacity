@@ -8,6 +8,8 @@
 #include "framework/ui/view/iconcodes.h"
 
 #include "projectscene/projectscenecommands.h"
+#include "miditrack/miditrackcommands.h" // daw/main
+#include "../effectcurves/effectcurvemenu.h" // daw/main
 #include "spectrogram/spectrogramcommands.h"
 #include "trackedit/dom/track.h"
 #include "trackedit/trackeditcommands.h"
@@ -79,6 +81,25 @@ void ClipContextMenuModel::load()
         renderPitchSpeedItem,
     };
 
+    // daw/main: effect curves (ADR-0015): a track effect whose amount follows a dot curve over the clip
+    if (const auto curveItems = makeEffectCurveItems(); !curveItems.empty()) {
+        items.push_back(makeSeparator());
+        items.push_back(makeMenu(muse::TranslatableString("clip", "Add effect curve"), curveItems, "menu-add-effect-curve"));
+    }
+
+    // daw/main: turn this clip into an instrument for MIDI tracks
+    if (const auto prj = globalContext()->currentProject()) {
+        const trackedit::Clip clip = prj->trackeditProject()->clip(m_clipKey.key);
+        if (clip.isValid()) {
+            items.push_back(makeSeparator());
+            items.push_back(makeMenuItem(make_query(miditrack::MIDITRACK_SAMPLE_TO_INSTRUMENT_COMMAND, {
+                { miditrack::MIDITRACK_TRACK_ID_PARAM, Val(static_cast<int64_t>(m_clipKey.key.trackId)) },
+                { miditrack::MIDITRACK_START_PARAM, Val(clip.startTime) },
+                { miditrack::MIDITRACK_END_PARAM, Val(clip.endTime) },
+            })));
+        }
+    }
+
     const auto project = globalContext()->currentProject();
     if (project && project->viewState()) {
         muse::ValCh<trackedit::TrackViewType> valCh = project->viewState()->trackViewType(m_clipKey.trackId());
@@ -112,6 +133,35 @@ void ClipContextMenuModel::load()
 
     updateColorCheckedState();
     updateColorMenu();
+}
+
+// daw/main
+MenuItemList ClipContextMenuModel::makeEffectCurveItems()
+{
+    if (!effectsMenuProvider()) {
+        return {};
+    }
+    EffectCurveMenuBuilder builder(this,
+                                   [this] { return makeSeparator(); },
+                                   [this](const muse::String& title, const MenuItemList& items) {
+        return makeMenu(muse::TranslatableString::untranslatable(title), items);
+    });
+    return effectsMenuProvider()->realtimeEffectMenu(builder);
+}
+
+// daw/main
+void ClipContextMenuModel::handleMenuItem(const QString& itemId)
+{
+    if (const auto effectId = EffectCurveMenuBuilder::effectIdFromItemId(itemId)) {
+        if (effectCurves()) {
+            effectcurves::EffectCurveOwner owner;
+            owner.trackId = m_clipKey.key.trackId;
+            owner.clipId = m_clipKey.key.itemId;
+            effectCurves()->addCurve(owner, *effectId);
+        }
+        return;
+    }
+    AbstractMenuModel::handleMenuItem(itemId);
 }
 
 ClipKey ClipContextMenuModel::clipKey() const

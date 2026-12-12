@@ -16,6 +16,7 @@ class MidiTrackController;
 class Au3MidiTrackNotes;
 class MidiLiveMonitor;
 class MidiRecorder;
+class Au3SampleInstruments;
 
 class MidiTrackModule : public muse::modularity::IModuleSetup
 {
@@ -41,6 +42,7 @@ public:
         : muse::modularity::IContextSetup(ctx) {}
 
     void registerExports() override;
+    void resolveImports() override;
     void onInit(const muse::IApplication::RunMode& mode) override;
     void onDeinit() override;
 
@@ -49,5 +51,6 @@ private:
     std::shared_ptr<Au3MidiTrackNotes> m_notes;
     std::shared_ptr<MidiLiveMonitor> m_liveMonitor;
     std::shared_ptr<MidiRecorder> m_recorder;
+    std::shared_ptr<Au3SampleInstruments> m_sampleInstruments;
 };
 }

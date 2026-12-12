@@ -23,6 +23,7 @@
 #include "au3-utility/Observer.h"
 #include "au3-components/PluginProvider.h" // for PluginID
 #include "au3-xml/XMLTagHandler.h"
+#include "EffectCurveSchedule.h" // daw/main
 
 class ChannelGroup;
 class EffectSettingsAccess;
@@ -126,6 +127,18 @@ public:
      */
     std::shared_ptr<EffectSettingsAccess> GetAccess();
 
+    // daw/main: effect curves (ADR-0015). A state with a nonzero curve id is driven by the effect
+    // curves of the track's clips and MIDI boxes with that id: its output is mixed with its input by
+    // the curve's amount at each sample's time, and it is dry where no curve is.
+    uint64_t GetCurveId() const noexcept { return mCurveId; }
+    //! Main thread
+    void SetCurveId(uint64_t id) noexcept { mCurveId = id; }
+    bool IsCurveDriven() const noexcept { return mCurveId != 0; }
+    //! Main thread: swaps in a new schedule; the worker thread may keep using the old one for one block
+    void SetCurveSchedule(std::shared_ptr<const EffectCurveSchedule> schedule);
+    //! Any thread
+    std::shared_ptr<const EffectCurveSchedule> GetCurveSchedule() const;
+
 private:
 
     std::shared_ptr<EffectInstance> MakeInstance();
@@ -204,6 +217,9 @@ private:
     // In fact it is never yet reset to nullptr, before destruction.
     // Destroy before mWorkerSettings:
     AtomicUniquePointer<AccessState> mpAccessState{ nullptr };
+
+    uint64_t mCurveId{ 0 }; // daw/main
+    std::atomic<std::shared_ptr<const EffectCurveSchedule> > mCurveSchedule; // daw/main
 
     wxString mParameters; // Used only during deserialization
     size_t mCurrentProcessor{ 0 };

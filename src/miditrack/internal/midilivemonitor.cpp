@@ -7,16 +7,26 @@
 
 #include "framework/global/log.h"
 
+#include <QTimer>
+
+#include "au3-note-track/LiveEffectChain.h"
+#include "au3-note-track/NoteTrack.h"
 #include "au3-note-track/NoteTrackSynth.h"
+#include "au3-project/Project.h"
+#include "au3-realtime-effects/RealtimeEffectList.h"
+#include "au3-realtime-effects/RealtimeEffectState.h"
+
+#include "au3wrap/internal/domaccessor.h"
 
 using namespace au::miditrack;
 using notetracksynth::LiveSynth;
+using notetracksynth::LiveEffectChain;
 
 void MidiLiveMonitor::init()
 {
     if (midiInputDevices()) {
         midiInputDevices()->events().onReceive(this, [this](const MidiInputEvent& e) {
-            if (m_track == trackedit::INVALID_TRACK) {
+            if (m_track == trackedit::INVALID_TRACK && !m_preview) {
                 return;
             }
             LiveSynth& synth = LiveSynth::Get();
@@ -56,10 +66,85 @@ void MidiLiveMonitor::init()
     }
     subscribeToProject();
     update();
+
+    // 20 times a second: cheap when there are no effects, and knob turns are heard within 50 ms
+    m_effectsTimer = std::make_unique<QTimer>();
+    m_effectsTimer->setInterval(50);
+    QObject::connect(m_effectsTimer.get(), &QTimer::timeout, [this]() { syncEffects(); });
+    m_effectsTimer->start();
+}
+
+void MidiLiveMonitor::syncEffects()
+{
+    LiveSynth& synth = LiveSynth::Get();
+    const double rate = synth.StreamRate();
+
+    std::vector<std::shared_ptr<RealtimeEffectState> > states;
+    const auto project = globalContext() ? globalContext()->currentProject() : nullptr;
+    if (rate > 0.0 && project && m_track != trackedit::INVALID_TRACK && !m_preview) {
+        auto* au3Project = reinterpret_cast<AudacityProject*>(project->au3ProjectPtr());
+        if (au3Project) {
+            const auto addList = [&states](RealtimeEffectList& list) {
+                if (!list.IsActive()) {
+                    return;
+                }
+                for (size_t i = 0, n = list.GetStatesCount(); i < n; ++i) {
+                    states.push_back(list.GetStateAt(i));
+                }
+            };
+            if (auto* track = dynamic_cast<NoteTrack*>(au::au3::DomAccessor::findTrack(*au3Project, au::au3::Au3TrackId(m_track)))) {
+                addList(RealtimeEffectList::Get(*track));
+            }
+            addList(RealtimeEffectList::Get(*au3Project)); // master effects, as in playback
+        }
+    }
+
+    const auto current = synth.Effects();
+    if (states.empty()) {
+        if (current) {
+            synth.SetEffects(nullptr);
+        }
+        return;
+    }
+
+    bool same = current && current->SampleRate() == rate && current->Sources().size() == states.size();
+    for (size_t i = 0; same && i < states.size(); ++i) {
+        same = current->Sources()[i].lock() == states[i];
+    }
+    if (same) {
+        current->SyncSettings();
+    } else {
+        synth.SetEffects(LiveEffectChain::Build(states, rate));
+    }
+}
+
+bool MidiLiveMonitor::setPreviewSound(const std::string& soundFontPath)
+{
+    LiveSynth& synth = LiveSynth::Get();
+    synth.AllNotesOff();
+    if (!soundFontPath.empty()) {
+        m_preview = true;
+        // Forget the track's sound, so update() reloads it after the preview
+        m_track = trackedit::INVALID_TRACK;
+        m_soundFont.clear();
+        return synth.SetSound(soundFontPath, 0, 0);
+    }
+    if (m_preview) {
+        m_preview = false;
+        synth.SetSound(std::string(), 0, 0);
+        update();
+    }
+    return true;
 }
 
 void MidiLiveMonitor::deinit()
 {
+    if (m_effectsTimer) {
+        m_effectsTimer->stop();
+        m_effectsTimer.reset();
+    }
+    LiveSynth::Get().SetEffects(nullptr);
+    m_preview = false;
     if (m_track != trackedit::INVALID_TRACK) {
         LiveSynth::Get().SetSound(std::string(), 0, 0);
         m_track = trackedit::INVALID_TRACK;
@@ -81,6 +166,9 @@ void MidiLiveMonitor::subscribeToProject()
 
 void MidiLiveMonitor::update()
 {
+    if (m_preview) {
+        return;
+    }
     const auto project = globalContext() ? globalContext()->currentTrackeditProject() : nullptr;
     trackedit::TrackId track = trackedit::INVALID_TRACK;
     if (project && selectionController() && trackNavigationController()) {

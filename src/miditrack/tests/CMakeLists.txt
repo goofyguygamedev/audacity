@@ -14,7 +14,10 @@ set(MODULE_TEST_SRC
     ${CMAKE_CURRENT_LIST_DIR}/midiexport_tests.cpp
     ${CMAKE_CURRENT_LIST_DIR}/gamemusicexport_tests.cpp
     ${CMAKE_CURRENT_LIST_DIR}/midieffects_tests.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/midiregionnames_tests.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/miditracksound_tests.cpp
     ${CMAKE_CURRENT_LIST_DIR}/builtinpatterns_tests.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/sampleinstrument_tests.cpp
     # AU3 projects need a sample block factory: reuse au3-clip-processing's in-memory test one
     ${CMAKE_SOURCE_DIR}/au3/libraries/au3-clip-processing/tests/MockSampleBlockFactory.cpp
     ${CMAKE_SOURCE_DIR}/au3/libraries/au3-clip-processing/tests/MockSampleBlock.cpp

@@ -30,6 +30,8 @@ set( SOURCES
    WaveClip.h
    WaveClipUtilities.cpp
    WaveClipUtilities.h
+   WaveClipEffectCurves.cpp # daw/main: effect curves
+   WaveClipEffectCurves.h
    WaveTrack.cpp
    WaveTrack.h
    WaveTrackSink.cpp

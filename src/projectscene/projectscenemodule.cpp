@@ -25,6 +25,8 @@
 #include "view/common/customcursor.h"
 #include "view/tracksitemsview/au3/clipfadecurveitem.h"
 #include "view/tracksitemsview/midinotesview.h" // daw/main
+#include "view/effectcurves/effectcurvemenu.h" // daw/main
+#include "view/effectcurves/effectcurvesview.h" // daw/main
 #include "view/trackspanel/pianokeysview.h" // daw/main
 
 #include "view/toolbars/audiosetupcontextmenumodel.h"
@@ -60,6 +62,8 @@
 #include "view/tracksitemsview/splittoolcontroller.h"
 #include "view/tracksitemsview/pitchandspeedchangemodel.h"
 #include "view/tracksitemsview/clipfadeseditmodel.h"
+#include "view/sampler/sampletoinstrumentmodel.h" // daw/main
+#include "view/sampler/sampledinstrumentsmodel.h" // daw/main
 #include "view/tracksitemsview/wavepainterproxy.h"
 #include "view/tracksitemsview/au3/connectingdotspainter.h"
 #include "view/tracksitemsview/au3/minmaxrmspainter.h"
@@ -133,6 +137,12 @@ void ProjectSceneModule::resolveImports()
                            "Audacity/ProjectScene/tracksitemsview/labeleditor/LabelEditorDialog.qml");
         ir->registerQmlUri(muse::Uri("audacity://projectscene/addnewlabeltrack"),
                            "Audacity/ProjectScene/tracksitemsview/labeleditor/AddNewLabelTrackDialog.qml");
+        // daw/main: "Make MIDI instrument from audio" (miditrack::MIDITRACK_SAMPLE_TO_INSTRUMENT_URI)
+        ir->registerQmlUri(muse::Uri("audacity://projectscene/sampletoinstrument"),
+                           "Audacity/ProjectScene/sampler/SampleToInstrumentDialog.qml");
+        // daw/main: manage sampled instruments (miditrack::MIDITRACK_SAMPLED_INSTRUMENTS_URI)
+        ir->registerQmlUri(muse::Uri("audacity://projectscene/sampledinstruments"),
+                           "Audacity/ProjectScene/sampler/SampledInstrumentsDialog.qml");
     }
 
     auto cr = globalIoc()->resolve<muse::rcommand::ICommandsRegister>(mname);
@@ -163,6 +173,8 @@ void ProjectSceneModule::registerUiTypes()
     });
     qmlRegisterType<ClipFadeCurveItem>("Audacity.ProjectScene", 1, 0, "ClipFadeCurveItem");
     qmlRegisterType<MidiNotesView>("Audacity.ProjectScene", 1, 0, "MidiNotesView"); // daw/main
+    qmlRegisterType<EffectCurvesView>("Audacity.ProjectScene", 1, 0, "EffectCurvesView"); // daw/main
+    qmlRegisterType<EffectCurveMenuModel>("Audacity.ProjectScene", 1, 0, "EffectCurveMenuModel"); // daw/main
     qmlRegisterType<PianoKeysView>("Audacity.ProjectScene", 1, 0, "PianoKeysView"); // daw/main
 
     // toolbars
@@ -205,6 +217,8 @@ void ProjectSceneModule::registerUiTypes()
     qmlRegisterType<SelectionViewController>("Audacity.ProjectScene", 1, 0, "SelectionViewController");
     qmlRegisterType<PitchAndSpeedChangeModel>("Audacity.ProjectScene", 1, 0, "PitchAndSpeedChangeModel");
     qmlRegisterType<ClipFadesEditModel>("Audacity.ProjectScene", 1, 0, "ClipFadesEditModel");
+    qmlRegisterType<SampleToInstrumentModel>("Audacity.ProjectScene", 1, 0, "SampleToInstrumentModel"); // daw/main
+    qmlRegisterType<SampledInstrumentsModel>("Audacity.ProjectScene", 1, 0, "SampledInstrumentsModel"); // daw/main
     qmlRegisterType<SplitToolController>("Audacity.ProjectScene", 1, 0, "SplitToolController");
     qmlRegisterType<DropController>("Audacity.ProjectScene", 1, 0, "DropController");
     qmlRegisterType<LabelsTableViewModel>("Audacity.ProjectScene", 1, 0, "LabelsTableViewModel");

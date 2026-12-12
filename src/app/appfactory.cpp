@@ -37,6 +37,7 @@
 #ifdef MUSE_MODULE_MIDI // daw/main
 #include "framework/midi/midimodule.h"
 #include "miditrack/miditrackmodule.h"
+#include "effectcurves/effectcurvesmodule.h" // daw/main
 #endif
 #include "framework/workspace/workspacemodule.h"
 
@@ -191,6 +192,7 @@ std::shared_ptr<muse::IApplication> AppFactory::newGuiApp(const std::shared_ptr<
 #ifdef MUSE_MODULE_MIDI // daw/main
     app->addModule(new muse::midi::MidiModule());
     app->addModule(new au::miditrack::MidiTrackModule());
+    app->addModule(new au::effectcurves::EffectCurvesModule());
 #endif
     app->addModule(new au::trackedit::TrackeditModule());
     app->addModule(new au::macromanager::MacroManagerModule());

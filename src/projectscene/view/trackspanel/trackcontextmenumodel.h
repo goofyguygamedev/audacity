@@ -52,6 +52,8 @@ private:
     muse::uicomponents::MenuItemList makeStereoTrackItems();
     muse::uicomponents::MenuItemList makeLabelTrackItems();
     muse::uicomponents::MenuItemList makeMidiTrackItems(); // daw/main
+    muse::uicomponents::MenuItemList makeTransposeItems();
+    muse::uicomponents::MenuItemList makeQuantizeItems(); // daw/main
     muse::uicomponents::MenuItem* makeLockItem(const muse::rcommand::Command& command); // daw/main
     void updateLockCheckedState(); // daw/main
 

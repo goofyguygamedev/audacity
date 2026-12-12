@@ -18,6 +18,7 @@ set( SOURCES
    ClipLoop.cpp
    ClipLoop.h
    FadeSpline.h
+   EffectCurveSpline.h # daw/main: effect curves
    ClipInterface.cpp
    ClipInterface.h
    ClipTimeAndPitchSource.cpp

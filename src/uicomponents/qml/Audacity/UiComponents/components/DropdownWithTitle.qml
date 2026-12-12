@@ -15,6 +15,8 @@ RowLayout {
     property string toggleAccessibleName: title
     property string dropdownAccessibleName: title
     property var model: null
+    //! daw/main: menu items with `preview: true` get a play button (see PreviewMenu); the one with this id shows stop
+    property string previewingId: ""
 
     property bool isOptionEnabled: false
     property bool allowOptionToggle: true
@@ -26,6 +28,7 @@ RowLayout {
 
     signal isOptionEnableChangeRequested(var enable)
     signal handleMenuItem(var itemId)
+    signal previewMenuItem(var itemId)
 
     spacing: 6
 
@@ -168,11 +171,17 @@ RowLayout {
             }
         ]
 
-        StyledMenuLoader {
+        PreviewMenuLoader {
             id: menuLoader
+
+            previewingId: root.previewingId
 
             onHandleMenuItem: function (itemId) {
                 root.handleMenuItem(itemId)
+            }
+
+            onPreviewMenuItem: function (itemId) {
+                root.previewMenuItem(itemId)
             }
         }
     }

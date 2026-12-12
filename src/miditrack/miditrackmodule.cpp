@@ -8,14 +8,17 @@
 #include "framework/global/modularity/ioc.h"
 
 #include "rcommand/icommandsregister.h"
+#include "rcommand/icommandsstate.h"
 
 #include "internal/midiinputdevices.h"
 #include "internal/midilibrary.h"
 #include "internal/miditrackcommandsregister.h"
+#include "internal/miditrackcommandsstate.h"
 #include "internal/miditrackcontroller.h"
 #include "internal/au3miditracknotes.h"
 #include "internal/midilivemonitor.h"
 #include "internal/midirecorder.h"
+#include "internal/sampler/au3sampleinstruments.h"
 #include "internal/gameexport/gamemusicexportplugin.h"
 #include "internal/gameexport/vorbisencoder.h"
 
@@ -109,8 +112,19 @@ void MidiTrackContext::registerExports()
     m_notes = std::make_shared<Au3MidiTrackNotes>(iocContext());
     m_liveMonitor = std::make_shared<MidiLiveMonitor>(iocContext());
     m_recorder = std::make_shared<MidiRecorder>(iocContext());
+    m_sampleInstruments = std::make_shared<Au3SampleInstruments>(iocContext(), m_liveMonitor);
 
     ioc()->registerExport<IMidiTrackNotes>(mname, m_notes);
+    ioc()->registerExport<ISampleInstruments>(mname, m_sampleInstruments);
+}
+
+void MidiTrackContext::resolveImports()
+{
+    // daw/main: without this, every miditrack command shows as disabled in menus
+    auto cs = ioc()->resolve<muse::rcommand::ICommandsState>(mname);
+    if (cs) {
+        cs->reg(std::make_shared<MidiTrackCommandsState>(iocContext()));
+    }
 }
 
 void MidiTrackContext::onInit(const muse::IApplication::RunMode& mode)
@@ -126,6 +140,9 @@ void MidiTrackContext::onInit(const muse::IApplication::RunMode& mode)
 
 void MidiTrackContext::onDeinit()
 {
+    if (m_sampleInstruments) {
+        m_sampleInstruments->stopPreview();
+    }
     if (m_liveMonitor) {
         m_liveMonitor->deinit();
     }

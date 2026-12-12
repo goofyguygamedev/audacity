@@ -12,6 +12,7 @@ Paul Licameli split from Mix.h
 #ifndef __AUDACITY_MIX_AND_RENDER_H
 #define __AUDACITY_MIX_AND_RENDER_H
 
+#include <optional> // daw/main
 #include "au3-mixer/Mix.h"
 #include "au3-math/SampleFormat.h"
 #include "au3-track/Track.h"
@@ -46,13 +47,15 @@ EFFECTS_API Track::Holder MixAndRender(
 enum ChannelName : int;
 using ChannelNames = const ChannelName*;
 
+//! daw/main: `startTime` is where the mix starts on the timeline. Effects driven by effect curves
+//! need it to follow their curves; without it they are left out (dry).
 EFFECTS_API
 std::vector<MixerOptions::StageSpecification>
-GetEffectStages(const WaveTrack& track);
+GetEffectStages(const WaveTrack& track, std::optional<double> startTime = std::nullopt);
 
 //! daw/main: the realtime effects of any track (e.g. a MIDI track), for export
 EFFECTS_API std::vector<MixerOptions::StageSpecification>
-GetChannelGroupEffectStages(const ChannelGroup& group);
+GetChannelGroupEffectStages(const ChannelGroup& group, std::optional<double> startTime = std::nullopt);
 
 EFFECTS_API
 std::vector<MixerOptions::StageSpecification>

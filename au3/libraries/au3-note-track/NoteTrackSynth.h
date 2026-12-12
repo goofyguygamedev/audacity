@@ -22,6 +22,7 @@ class NoteTrack;
 
 namespace notetracksynth {
 struct SynthInstance;
+class LiveEffectChain; // daw/main
 
 struct SoundFontPreset {
     int bank = 0;
@@ -33,6 +34,9 @@ struct SoundFontPreset {
 NOTE_TRACK_API bool PreloadSoundFont(const std::string& path);
 //! Main thread. The instruments in a SoundFont, sorted by bank then program; empty if it can't be read.
 NOTE_TRACK_API std::vector<SoundFontPreset> ListPresets(const std::string& path);
+//! daw/main: the file at `path` changed or is gone: idle synths that loaded it are dropped and the
+//! live synth loads it again at its next SetSound (playing sequences keep their copy until they end)
+NOTE_TRACK_API void ForgetSoundFont(const std::string& path);
 //! Decodes an Ogg Vorbis blob (an .sf3 sample) to 16-bit PCM, first channel only. Any thread.
 NOTE_TRACK_API bool DecodeVorbis(const uint8_t* data, size_t size, std::vector<int16_t>& out);
 
@@ -48,6 +52,8 @@ public:
     //! @return false if the SoundFont or the output stream couldn't be opened
     bool SetSound(const std::string& soundFontPath, int bank, int program);
     bool IsActive() const;
+    //! Load `path` again at the next SetSound, even if it is the current file (it changed on disk)
+    void ForgetSoundFont(const std::string& path);
 
     void NoteOn(int pitch, int velocity);
     void NoteOff(int pitch);
@@ -55,6 +61,31 @@ public:
     //! 0..16383, 8192 = centre
     void PitchBend(int value14);
     void AllNotesOff();
+
+    //! daw/main: a note of a pattern preview, in seconds from the start of its loop
+    struct PreviewNote {
+        double start = 0.0;
+        double end = 0.0;
+        int pitch = 60;
+        int velocity = 100;
+    };
+    //! daw/main: plays `notes` over and over (every `loopSeconds`) with their own sound, mixed with
+    //! what the keyboard plays; replaces a preview that is already playing. Opens the stream if needed.
+    //! @return false if the SoundFont or the output stream couldn't be opened
+    bool StartPreview(const std::string& soundFontPath, int bank, int program, const std::vector<PreviewNote>& notes,
+                      double loopSeconds);
+    //! daw/main: start loading a SoundFont for previews in the background (e.g. when a pattern menu
+    //! opens), so StartPreview with it can play at once. StartPreview loads it too, then starts late.
+    void PreparePreview(const std::string& soundFontPath);
+    void StopPreview();
+    bool IsPreviewing() const;
+
+    //! daw/main: run these effects on everything the stream plays (nullptr = none). A chain built
+    //! for another rate than StreamRate() is refused. The old chain is freed once the callback is done with it.
+    void SetEffects(std::shared_ptr<LiveEffectChain> chain);
+    std::shared_ptr<LiveEffectChain> Effects() const;
+    //! daw/main: the open stream's rate, 0 when closed
+    double StreamRate() const;
 
     //! Close the stream (app exit)
     void Shutdown();

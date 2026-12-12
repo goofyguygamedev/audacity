@@ -41,17 +41,23 @@ public:
     BeatGrid beatGrid() const override;
 
     muse::Ret loadMidiFile(trackedit::TrackId trackId, const muse::io::path_t& path) override;
-    muse::Ret insertMidiFile(trackedit::TrackId trackId, const muse::io::path_t& path, double atTime, int transposeSemitones) override;
+    MidiNotes patternNotes(const muse::io::path_t& path, int transposeSemitones, double& loopSeconds, muse::Ret& ret) const override;
+    muse::Ret insertMidiFile(trackedit::TrackId trackId, const muse::io::path_t& path, double atTime, int transposeSemitones,
+                             const std::string& name = {}) override;
     void addRecordedNotes(trackedit::TrackId trackId, const MidiNotes& notes, double takeStart, double takeEnd) override;
 
     void setRegionEnd(trackedit::TrackId trackId, size_t regionIndex, double end) override;
+    void addRegion(trackedit::TrackId trackId, const MidiRegion& region, const MidiNotes& notes) override;
+    void trimRegion(trackedit::TrackId trackId, size_t regionIndex, double newStart, double newEnd) override;
     void moveRegion(trackedit::TrackId trackId, size_t regionIndex, double newStart) override;
     void deleteRegion(trackedit::TrackId trackId, size_t regionIndex) override;
     void setRegionFades(trackedit::TrackId trackId, size_t regionIndex, const MidiRegion& fades, bool completed) override;
 
     void addNote(trackedit::TrackId trackId, const MidiNote& note) override;
+    void addNotes(trackedit::TrackId trackId, const MidiNotes& notes) override;
     void updateNotes(trackedit::TrackId trackId, const std::vector<size_t>& noteIndices, const MidiNotes& notes) override;
     void deleteNotes(trackedit::TrackId trackId, const std::vector<size_t>& noteIndices) override;
+    void quantize(trackedit::TrackId trackId, int regionIndex, const QuantizeSettings& settings) override;
 
     MidiTrackSoundInfo trackSound(trackedit::TrackId trackId) const override;
     void setTrackSound(trackedit::TrackId trackId, const MidiTrackSoundInfo& sound) override;
@@ -67,6 +73,8 @@ public:
 
     TrackMusic trackMusic(trackedit::TrackId trackId) const override;
     void setTrackKey(trackedit::TrackId trackId, int tonic, bool minor) override;
+    bool transposeTrack(trackedit::TrackId trackId, int semitones) override;
+    bool transposeProject(int semitones) override;
     void setTrackTempo(trackedit::TrackId trackId, double tempo) override;
     bool isTrackTempoLinked(trackedit::TrackId trackId) const override;
     void setTrackTempoLinked(trackedit::TrackId trackId, bool linked) override;
@@ -93,6 +101,8 @@ private:
     //! setter, before its undo state is pushed, so the changes join that undo step.
     void subscribeToProjectEdits();
     void followKeyChange(const trackedit::MusicalKey& oldKey, const trackedit::MusicalKey& newKey);
+    //! Move every track that follows the project key (MIDI, and audio clips' pitch when `audio`); no undo push
+    bool shiftFollowingTracks(int semitones, bool audio);
     void followTempoChange(double oldTempo, double newTempo, bool stretch);
 
     muse::async::Channel<trackedit::TrackId> m_notesChanged;

@@ -15,6 +15,7 @@
 #include "envelopefilter/envelopefiltereffect.h"
 #include "gate/gateeffect.h"
 #include "orbit/orbiteffect.h"
+#include "modulation/modulationdsp.h"
 
 using namespace au::effects;
 
@@ -348,4 +349,166 @@ TEST(DawOrbitDsp, ZeroMixIsDryAndMonoWorks)
     const auto mono = runOrbit(m, sine(440.0, 0.5, 48000), 1);
     EXPECT_TRUE(allFinite(mono.l));
     EXPECT_GT(rms(mono.l, 0, 48000), 0.1);
+}
+
+// ---- daw/main: Stereo Tremolo, Auto Pan, Vibrato, Flanger, Chorus
+
+namespace {
+template<typename State, typename Settings, typename Dsp>
+StereoOut runStereo(const Settings& settings, const std::vector<float>& l, const std::vector<float>& r, unsigned channels = 2)
+{
+    State state;
+    Dsp::init(state, settings, kRate, channels);
+    StereoOut o { std::vector<float>(l.size()), std::vector<float>(l.size()) };
+    for (size_t pos = 0; pos < l.size(); pos += 512) {
+        const size_t n = std::min<size_t>(512, l.size() - pos);
+        const float* in[2] = { l.data() + pos, r.data() + pos };
+        float* out[2] = { o.l.data() + pos, o.r.data() + pos };
+        Dsp::process(state, settings, in, out, n);
+    }
+    return o;
+}
+
+//! Frequencies between successive rising zero crossings
+std::vector<double> crossingFrequencies(const std::vector<float>& v, size_t from)
+{
+    std::vector<double> freqs;
+    double last = -1.0;
+    for (size_t i = std::max<size_t>(from, 1); i < v.size(); ++i) {
+        if (v[i - 1] < 0.0f && v[i] >= 0.0f) {
+            const double t = (i - 1) + v[i - 1] / (v[i - 1] - v[i]);
+            if (last >= 0.0) {
+                freqs.push_back(kRate / (t - last));
+            }
+            last = t;
+        }
+    }
+    return freqs;
+}
+}
+
+TEST(DawModulationDsp, LfoShapesStartAtZeroAndPeakAtAQuarter)
+{
+    using namespace modulation;
+    for (int shape = 0; shape < NumShapes; ++shape) {
+        EXPECT_NEAR(lfo(shape, 0.0), 0.0, 1e-6) << shape;
+        EXPECT_NEAR(lfo(shape, 0.25), 1.0, 1e-3) << shape;
+        EXPECT_NEAR(lfo(shape, 0.75), -1.0, 1e-3) << shape;
+        for (int i = 0; i < 100; ++i) {
+            EXPECT_LE(std::fabs(lfo(shape, i / 100.0)), 1.0f + 1e-6f);
+        }
+    }
+}
+
+TEST(DawModulationDsp, TremoloDepthAndStereoSpread)
+{
+    const std::vector<float> dc(48000, 0.5f);
+    TremoloSettings s;
+    s.mRate = 2.0;
+    s.mDepth = 100.0;
+    s.mSpread = 180.0;
+    const auto o = runStereo<TremoloState, TremoloSettings, TremoloDsp>(s, dc, dc);
+    const auto [lo, hi] = std::minmax_element(o.l.begin(), o.l.end());
+    EXPECT_NEAR(*lo, 0.0f, 0.01f);
+    EXPECT_NEAR(*hi, 0.5f, 0.01f);
+    // Opposite phase: the two sides add up to the input level
+    for (size_t i = 0; i < dc.size(); i += 997) {
+        EXPECT_NEAR(o.l[i] + o.r[i], 0.5f, 1e-4f);
+    }
+    s.mDepth = 0.0;
+    const auto flat = runStereo<TremoloState, TremoloSettings, TremoloDsp>(s, dc, dc);
+    EXPECT_FLOAT_EQ(*std::min_element(flat.l.begin(), flat.l.end()), 0.5f);
+}
+
+TEST(DawModulationDsp, AutoPanGoesRightThenLeftAndLeavesMonoAlone)
+{
+    float l = 0.0f, r = 0.0f;
+    AutoPanDsp::gains(0.0f, l, r);
+    EXPECT_NEAR(l, 1.0f, 1e-6f);
+    EXPECT_NEAR(r, 1.0f, 1e-6f);
+    AutoPanDsp::gains(-1.0f, l, r);
+    EXPECT_NEAR(l, 1.0f, 1e-6f);
+    EXPECT_NEAR(r, 0.0f, 1e-6f);
+
+    const std::vector<float> dc(48000, 0.5f);
+    AutoPanSettings s;
+    s.mRate = 1.0;
+    s.mDepth = 100.0;
+    const auto o = runStereo<AutoPanState, AutoPanSettings, AutoPanDsp>(s, dc, dc);
+    EXPECT_LT(o.l[12000], 0.01f);       // a quarter turn: all the way right
+    EXPECT_NEAR(o.r[12000], 0.5f, 0.01f);
+    EXPECT_NEAR(o.l[36000], 0.5f, 0.01f);
+    EXPECT_LT(o.r[36000], 0.01f);
+
+    const auto mono = runStereo<AutoPanState, AutoPanSettings, AutoPanDsp>(s, dc, dc, 1);
+    EXPECT_FLOAT_EQ(*std::min_element(mono.l.begin(), mono.l.end()), 0.5f);
+}
+
+TEST(DawModulationDsp, VibratoBendsThePitchByItsDepthInCents)
+{
+    VibratoSettings s;
+    s.mRate = 2.0;
+    s.mDepth = 50.0;    // 1000 Hz -> about 971..1029 Hz
+    const auto in = sine(1000.0, 0.5, 96000);
+    const auto o = runStereo<VibratoState, VibratoSettings, VibratoDsp>(s, in, in);
+    ASSERT_TRUE(allFinite(o.l));
+    const auto freqs = crossingFrequencies(o.l, 4800);
+    ASSERT_FALSE(freqs.empty());
+    const auto [lo, hi] = std::minmax_element(freqs.begin(), freqs.end());
+    EXPECT_NEAR(*hi, 1029.3, 6.0);
+    EXPECT_NEAR(*lo, 971.5, 6.0);
+
+    s.mDepth = 0.0;
+    const auto steady = runStereo<VibratoState, VibratoSettings, VibratoDsp>(s, in, in);
+    const auto f0 = crossingFrequencies(steady.l, 4800);
+    const auto [lo0, hi0] = std::minmax_element(f0.begin(), f0.end());
+    EXPECT_NEAR(*lo0, 1000.0, 1.0);
+    EXPECT_NEAR(*hi0, 1000.0, 1.0);
+}
+
+TEST(DawModulationDsp, FlangerSweepRangeStaysBoundedAndZeroMixIsDry)
+{
+    EXPECT_NEAR(FlangerDsp::delayMs(2.5, 100.0, 1.0f), 10.0, 1e-9);
+    EXPECT_NEAR(FlangerDsp::delayMs(2.5, 100.0, -1.0f), 0.625, 1e-9);
+    EXPECT_NEAR(FlangerDsp::delayMs(2.5, 0.0, 1.0f), 2.5, 1e-9);
+
+    std::vector<float> noise(96000);
+    unsigned seed = 1;
+    for (float& x : noise) {
+        seed = seed * 1664525u + 1013904223u;
+        x = 0.5f * (static_cast<float>(seed >> 8) / 8388608.0f - 1.0f);
+    }
+    for (double fb : { 95.0, -95.0 }) {
+        FlangerSettings s;
+        s.mFeedback = fb;
+        s.mDepth = 100.0;
+        s.mDelay = 10.0;
+        const auto o = runStereo<FlangerState, FlangerSettings, FlangerDsp>(s, noise, noise);
+        ASSERT_TRUE(allFinite(o.l) && allFinite(o.r));
+        EXPECT_LT(*std::max_element(o.l.begin(), o.l.end(), [](float a, float b) { return std::fabs(a) < std::fabs(b); }), 20.0f);
+    }
+    FlangerSettings dry;
+    dry.mMix = 0.0;
+    const auto d = runStereo<FlangerState, FlangerSettings, FlangerDsp>(dry, noise, noise);
+    EXPECT_EQ(d.l, noise);
+}
+
+TEST(DawModulationDsp, ChorusKeepsTheLevelAndZeroMixIsDry)
+{
+    const auto in = sine(440.0, 0.5, 96000);
+    for (int voices = 1; voices <= 4; ++voices) {
+        ChorusSettings s;
+        s.mVoices = voices;
+        s.mMix = 100.0;
+        const auto o = runStereo<ChorusState, ChorusSettings, ChorusDsp>(s, in, in);
+        ASSERT_TRUE(allFinite(o.l) && allFinite(o.r));
+        const double ratio = rms(o.l, 9600, 96000) / rms(in, 9600, 96000);
+        EXPECT_GT(ratio, 0.4) << voices;
+        EXPECT_LT(ratio, 2.1) << voices;
+        EXPECT_NE(o.l, o.r) << voices;   // stereo spread makes the sides differ
+    }
+    ChorusSettings dry;
+    dry.mMix = 0.0;
+    const auto d = runStereo<ChorusState, ChorusSettings, ChorusDsp>(dry, in, in);
+    EXPECT_EQ(d.l, in);
 }

@@ -4,12 +4,16 @@
 * daw/main: see NoteTrackSynth.h
 */
 #include "NoteTrackSynth.h"
+#include "LiveEffectChain.h" // daw/main
 
 #include <algorithm>
 #include <array>
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <cstring>
+#include <mutex>
+#include <thread>
 
 #include <fluidsynth.h>
 #include <portaudio.h>
@@ -136,6 +140,20 @@ bool notetracksynth::PreloadSoundFont(const std::string& path)
         }
     }
     return static_cast<bool>(Acquire(path, DEFAULT_PRELOAD_RATE));
+}
+
+void notetracksynth::ForgetSoundFont(const std::string& path)
+{
+    auto& pool = Pool();
+    pool.erase(std::remove_if(pool.begin(), pool.end(), [&](const auto& i) { return i.use_count() == 1 && i->path == path; }),
+               pool.end());
+    // In-use synths of that file are left to their sequences, but must never be handed out again
+    for (const auto& i : pool) {
+        if (i->path == path) {
+            i->path += " (stale)";
+        }
+    }
+    LiveSynth::Get().ForgetSoundFont(path);
 }
 
 std::vector<SoundFontPreset> notetracksynth::ListPresets(const std::string& path)
@@ -303,8 +321,10 @@ void NoteTrackSynthSequence::ApplyInstrument(int bank, int program) const
         fluid_synth_all_notes_off(fs, mChannel);
     }
     mChannel = channel;
-    if (fluid_synth_program_select(fs, mChannel, mSynth->sfId, bank, program) != FLUID_OK) {
-        fluid_synth_program_select(fs, mChannel, mSynth->sfId, bank == 128 ? 128 : 0, 0);
+    if (fluid_synth_program_select(fs, mChannel, mSynth->sfId, bank, program) != FLUID_OK
+        && fluid_synth_program_select(fs, mChannel, mSynth->sfId, bank == 128 ? 128 : 0, 0) != FLUID_OK) {
+        // daw/main: a SoundFont without that bank (a sampled instrument has only 0:0) plays its first preset
+        fluid_synth_program_select(fs, mChannel, mSynth->sfId, 0, 0);
     }
     mBank = bank;
     mProgram = program;
@@ -517,6 +537,32 @@ PaDeviceIndex PlaybackDeviceIndex()
 }
 
 namespace notetracksynth {
+//! daw/main: a pattern preview handed to the live callback; never changed once published
+struct PreviewState {
+    struct Event {
+        int64_t frame;
+        bool on;
+        uint8_t pitch;
+        uint8_t velocity;
+    };
+    std::shared_ptr<SynthInstance> synth;
+    std::vector<Event> events; //!< sorted by frame (offs first at a frame), all before loopFrames
+    int64_t loopFrames = 0;
+    int bank = 0;
+    int program = 0;
+};
+
+namespace {
+void SelectProgram(SynthInstance& instance, int channel, int bank, int program)
+{
+    fluid_synth_t* fs = instance.synth;
+    if (fluid_synth_program_select(fs, channel, instance.sfId, bank, program) != FLUID_OK
+        && fluid_synth_program_select(fs, channel, instance.sfId, bank == 128 ? 128 : 0, 0) != FLUID_OK) {
+        fluid_synth_program_select(fs, channel, instance.sfId, 0, 0); // daw/main: e.g. a sampled instrument
+    }
+}
+}
+
 struct LiveSynth::Impl {
     bool paInitialized = false;
     PaStream* stream = nullptr;
@@ -528,11 +574,87 @@ struct LiveSynth::Impl {
     std::atomic<uint64_t> callbacks { 0 };             // counts callbacks, for safe retirement
     std::vector<std::pair<std::shared_ptr<SynthInstance>, uint64_t> > retired;
 
+    // daw/main: the highlighted track's effects (and the master's), run on everything this stream plays
+    std::shared_ptr<LiveEffectChain> effects;              // main thread
+    std::atomic<LiveEffectChain*> effectsCurrent { nullptr }; // what the callback runs
+    std::vector<std::pair<std::shared_ptr<LiveEffectChain>, uint64_t> > retiredEffects;
+
     LiveEventQueue queue;
     std::string path;
     int channel = 0;                                   // callback-side channel (9 for drum kits)
     int bank = 0;
     int program = 0;
+
+    // daw/main: pattern preview (its own synth, mixed after the keyboard's). Synths load on a
+    // background thread (a big SoundFont takes a second or more), so these are guarded by previewMutex.
+    std::mutex previewMutex;
+    std::shared_ptr<PreviewState> preview;                // playing (published to the callback)
+    std::shared_ptr<PreviewState> pendingPreview;         // waiting for its synth to load
+    std::string pendingPath;
+    std::vector<std::shared_ptr<SynthInstance> > previewCache; // loaded synths, newest last
+    std::vector<std::string> loadingPaths;
+    uint64_t streamEpoch = 0;                             // bumped when the stream closes (rate may change)
+    std::vector<std::pair<std::shared_ptr<PreviewState>, uint64_t> > retiredPreviews;
+    struct Loader {
+        std::thread thread;
+        std::shared_ptr<std::atomic<bool> > done;
+    };
+    std::vector<Loader> loaders;                          // main thread only
+    static constexpr size_t PREVIEW_CACHE_SIZE = 3;
+    std::atomic<PreviewState*> previewCurrent { nullptr }; // what the callback plays
+    PreviewState* previewSeen = nullptr;                  // callback side from here on
+    int64_t previewPos = 0;
+    size_t previewIndex = 0;
+    int previewChannel = 0;
+    static constexpr int PREVIEW_SCRATCH_FRAMES = 1024;
+    std::array<float, PREVIEW_SCRATCH_FRAMES * 2> previewScratch {};
+
+    //! Audio callback: mixes the preview's next `frames` into `out` (interleaved stereo), looping
+    void RenderPreview(float* out, unsigned long frames)
+    {
+        PreviewState* p = previewCurrent.load(std::memory_order_acquire);
+        if (p != previewSeen) {
+            previewSeen = p;
+            previewPos = 0;
+            previewIndex = 0;
+            if (p) {
+                fluid_synth_all_sounds_off(p->synth->synth, -1);
+                previewChannel = p->bank == 128 ? 9 : 0;
+                SelectProgram(*p->synth, previewChannel, p->bank, p->program);
+            }
+        }
+        if (!p || p->loopFrames <= 0) {
+            return;
+        }
+        fluid_synth_t* fs = p->synth->synth;
+        const int64_t total = static_cast<int64_t>(frames);
+        int64_t done = 0;
+        while (done < total) {
+            while (previewIndex < p->events.size() && p->events[previewIndex].frame <= previewPos) {
+                const PreviewState::Event& e = p->events[previewIndex++];
+                if (e.on) {
+                    fluid_synth_noteon(fs, previewChannel, e.pitch, e.velocity);
+                } else {
+                    fluid_synth_noteoff(fs, previewChannel, e.pitch);
+                }
+            }
+            if (previewPos >= p->loopFrames) {
+                previewPos = 0;
+                previewIndex = 0;
+                continue;
+            }
+            const int64_t next = previewIndex < p->events.size() ? p->events[previewIndex].frame : p->loopFrames;
+            const int64_t chunk = std::min({ next - previewPos, total - done, static_cast<int64_t>(PREVIEW_SCRATCH_FRAMES) });
+            float* scratch = previewScratch.data();
+            fluid_synth_write_float(fs, static_cast<int>(chunk), scratch, 0, 2, scratch, 1, 2);
+            float* dst = out + done * 2;
+            for (int64_t i = 0; i < chunk * 2; ++i) {
+                dst[i] += scratch[i];
+            }
+            done += chunk;
+            previewPos += chunk;
+        }
+    }
 
     static int Callback(const void*, void* output, unsigned long frames, const PaStreamCallbackTimeInfo*, PaStreamCallbackFlags,
                         void* user)
@@ -562,9 +684,7 @@ struct LiveSynth::Impl {
                     fluid_synth_all_notes_off(fs, -1);
                     const int bank = e.value;
                     self->channel = bank == 128 ? 9 : 0;
-                    if (fluid_synth_program_select(fs, self->channel, instance->sfId, bank, e.a) != FLUID_OK) {
-                        fluid_synth_program_select(fs, self->channel, instance->sfId, bank == 128 ? 128 : 0, 0);
-                    }
+                    SelectProgram(*instance, self->channel, bank, e.a);
                     break;
                 }
                 case LiveEvent::AllOff: fluid_synth_all_notes_off(fs, -1);
@@ -572,6 +692,10 @@ struct LiveSynth::Impl {
                 }
             }
             fluid_synth_write_float(fs, static_cast<int>(frames), out, 0, 2, out, 1, 2);
+        }
+        self->RenderPreview(out, frames);
+        if (LiveEffectChain* chain = self->effectsCurrent.load(std::memory_order_acquire)) {
+            chain->Process(out, frames);
         }
         self->callbacks.fetch_add(1, std::memory_order_release);
         return paContinue;
@@ -626,6 +750,105 @@ struct LiveSynth::Impl {
         synth.reset();
         retired.clear();
         path.clear();
+        effectsCurrent.store(nullptr, std::memory_order_release);
+        effects.reset(); // made for this stream's rate
+        retiredEffects.clear();
+        std::lock_guard lock(previewMutex);
+        previewCurrent.store(nullptr, std::memory_order_release);
+        preview.reset();
+        pendingPreview.reset();
+        pendingPath.clear();
+        previewCache.clear(); // made for this stream's rate
+        loadingPaths.clear();
+        ++streamEpoch;
+        retiredPreviews.clear();
+        previewSeen = nullptr;
+    }
+
+    // ---- pattern preview (callers hold previewMutex unless said otherwise)
+
+    std::shared_ptr<SynthInstance> CachedPreviewSynth(const std::string& soundFontPath) const
+    {
+        for (const auto& instance : previewCache) {
+            if (instance->path == soundFontPath && instance->rate == rate) {
+                return instance;
+            }
+        }
+        return {};
+    }
+
+    void AddToPreviewCache(const std::shared_ptr<SynthInstance>& instance)
+    {
+        previewCache.erase(std::remove(previewCache.begin(), previewCache.end(), instance), previewCache.end());
+        previewCache.push_back(instance);
+        while (previewCache.size() > PREVIEW_CACHE_SIZE) {
+            previewCache.erase(previewCache.begin());
+        }
+    }
+
+    void PublishPreview(const std::shared_ptr<PreviewState>& state)
+    {
+        if (preview) {
+            retiredPreviews.emplace_back(preview, callbacks.load(std::memory_order_acquire));
+        }
+        preview = state;
+        previewCurrent.store(state.get(), std::memory_order_release);
+    }
+
+    //! Main thread, without the lock: load a SoundFont for previews in the background; when it is
+    //! the one a pending preview waits for, that preview starts
+    void LoadPreviewSynth(const std::string& soundFontPath)
+    {
+        uint64_t epoch = 0;
+        {
+            std::lock_guard lock(previewMutex);
+            if (CachedPreviewSynth(soundFontPath)
+                || std::find(loadingPaths.begin(), loadingPaths.end(), soundFontPath) != loadingPaths.end()) {
+                return;
+            }
+            loadingPaths.push_back(soundFontPath);
+            epoch = streamEpoch;
+        }
+        JoinFinishedLoaders();
+        RegisterVorbisDecoder(); // sets a global: do it here rather than on the loader thread
+        auto done = std::make_shared<std::atomic<bool> >(false);
+        const double loadRate = rate;
+        loaders.push_back({ std::thread([this, soundFontPath, loadRate, epoch, done]() {
+            auto instance = MakeInstance(soundFontPath, loadRate);
+            {
+                std::lock_guard lock(previewMutex);
+                if (epoch != streamEpoch) {
+                    done->store(true, std::memory_order_release); // the stream closed meanwhile
+                    return;
+                }
+                loadingPaths.erase(std::remove(loadingPaths.begin(), loadingPaths.end(), soundFontPath), loadingPaths.end());
+                if (instance) {
+                    AddToPreviewCache(instance);
+                    if (pendingPreview && pendingPath == soundFontPath) {
+                        pendingPreview->synth = instance;
+                        PublishPreview(pendingPreview);
+                        pendingPreview.reset();
+                        pendingPath.clear();
+                    }
+                } else if (pendingPath == soundFontPath) {
+                    pendingPreview.reset(); // couldn't load: the preview stays silent
+                    pendingPath.clear();
+                }
+            }
+            done->store(true, std::memory_order_release);
+        }), done });
+    }
+
+    void JoinFinishedLoaders(bool all = false)
+    {
+        for (auto it = loaders.begin(); it != loaders.end();) {
+            if (all || it->done->load(std::memory_order_acquire)) {
+                it->thread.join();
+                it = loaders.erase(it);
+            } else {
+                ++it;
+            }
+        }
     }
 
     //! Free retired synths the callback has certainly stopped using
@@ -635,6 +858,13 @@ struct LiveSynth::Impl {
         retired.erase(std::remove_if(retired.begin(), retired.end(), [&](const auto& r) {
             return !stream || now >= r.second + 2;
         }), retired.end());
+        retiredEffects.erase(std::remove_if(retiredEffects.begin(), retiredEffects.end(), [&](const auto& r) {
+            return !stream || now >= r.second + 2;
+        }), retiredEffects.end());
+        std::lock_guard lock(previewMutex);
+        retiredPreviews.erase(std::remove_if(retiredPreviews.begin(), retiredPreviews.end(), [&](const auto& r) {
+            return !stream || now >= r.second + 2;
+        }), retiredPreviews.end());
     }
 };
 
@@ -698,6 +928,13 @@ bool LiveSynth::SetSound(const std::string& soundFontPath, int bank, int program
     return true;
 }
 
+void LiveSynth::ForgetSoundFont(const std::string& path)
+{
+    if (mImpl->path == path) {
+        mImpl->path.clear(); // SetSound compares paths: an empty one makes it load the file again
+    }
+}
+
 bool LiveSynth::IsActive() const
 {
     return mImpl->current.load(std::memory_order_acquire) != nullptr;
@@ -740,11 +977,126 @@ void LiveSynth::AllNotesOff()
     }
 }
 
+bool LiveSynth::StartPreview(const std::string& soundFontPath, int bank, int program, const std::vector<PreviewNote>& notes,
+                             double loopSeconds)
+{
+    Impl& d = *mImpl;
+    d.Collect();
+    if (soundFontPath.empty() || !(loopSeconds > 0.0)) {
+        StopPreview();
+        return false;
+    }
+    if (!d.OpenStream()) {
+        return false;
+    }
+
+    auto state = std::make_shared<PreviewState>();
+    state->bank = bank;
+    state->program = std::clamp(program, 0, 127);
+    state->loopFrames = std::max<int64_t>(1, std::llround(loopSeconds * d.rate));
+    for (const PreviewNote& n : notes) {
+        const int64_t on = std::llround(std::max(0.0, n.start) * d.rate);
+        if (on >= state->loopFrames - 1) {
+            continue;
+        }
+        // Notes ringing past the loop end stop there, so the next time round starts clean
+        const int64_t off = std::clamp<int64_t>(std::llround(n.end * d.rate), on + 1, state->loopFrames - 1);
+        const auto pitch = static_cast<uint8_t>(std::clamp(n.pitch, 0, 127));
+        state->events.push_back({ on, true, pitch, static_cast<uint8_t>(std::clamp(n.velocity, 1, 127)) });
+        state->events.push_back({ off, false, pitch, 0 });
+    }
+    std::stable_sort(state->events.begin(), state->events.end(), [](const PreviewState::Event& a, const PreviewState::Event& b) {
+        return a.frame != b.frame ? a.frame < b.frame : (!a.on && b.on);
+    });
+
+    {
+        std::lock_guard lock(d.previewMutex);
+        d.pendingPreview.reset();
+        d.pendingPath.clear();
+        if (auto instance = d.CachedPreviewSynth(soundFontPath)) {
+            // The callback resets the synth when it sees the new preview
+            state->synth = instance;
+            d.AddToPreviewCache(instance);
+            d.PublishPreview(state);
+            return true;
+        }
+        // Not loaded yet: stop what plays now; this one starts once its SoundFont is loaded
+        if (d.preview) {
+            d.previewCurrent.store(nullptr, std::memory_order_release);
+            d.retiredPreviews.emplace_back(d.preview, d.callbacks.load(std::memory_order_acquire));
+            d.preview.reset();
+        }
+        d.pendingPreview = state;
+        d.pendingPath = soundFontPath;
+    }
+    d.LoadPreviewSynth(soundFontPath);
+    return true;
+}
+
+void LiveSynth::PreparePreview(const std::string& soundFontPath)
+{
+    Impl& d = *mImpl;
+    if (soundFontPath.empty() || !d.OpenStream()) {
+        return;
+    }
+    d.LoadPreviewSynth(soundFontPath);
+}
+
+void LiveSynth::StopPreview()
+{
+    Impl& d = *mImpl;
+    {
+        std::lock_guard lock(d.previewMutex);
+        d.pendingPreview.reset();
+        d.pendingPath.clear();
+        if (d.preview) {
+            d.previewCurrent.store(nullptr, std::memory_order_release);
+            d.retiredPreviews.emplace_back(d.preview, d.callbacks.load(std::memory_order_acquire));
+            d.preview.reset();
+        }
+    }
+    d.Collect();
+}
+
+bool LiveSynth::IsPreviewing() const
+{
+    std::lock_guard lock(mImpl->previewMutex);
+    return mImpl->preview != nullptr || mImpl->pendingPreview != nullptr;
+}
+
+void LiveSynth::SetEffects(std::shared_ptr<LiveEffectChain> chain)
+{
+    Impl& d = *mImpl;
+    d.Collect();
+    if (chain == d.effects) {
+        return;
+    }
+    if (chain && (!d.stream || chain->SampleRate() != d.rate)) {
+        chain.reset(); // built for another rate: the caller rebuilds it at StreamRate()
+    }
+    if (d.effects) {
+        d.retiredEffects.emplace_back(d.effects, d.callbacks.load(std::memory_order_acquire));
+    }
+    d.effects = std::move(chain);
+    d.effectsCurrent.store(d.effects.get(), std::memory_order_release);
+}
+
+std::shared_ptr<LiveEffectChain> LiveSynth::Effects() const
+{
+    return mImpl->effects;
+}
+
+double LiveSynth::StreamRate() const
+{
+    return mImpl->stream ? mImpl->rate : 0.0;
+}
+
 void LiveSynth::Shutdown()
 {
     if (!mImpl) {
         return;
     }
+    mImpl->JoinFinishedLoaders(true); // a loading SoundFont finishes first (it is dropped: no stream)
     mImpl->CloseStream();
     if (mImpl->paInitialized) {
         Pa_Terminate();

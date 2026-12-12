@@ -6,6 +6,7 @@ and application of effect transformations to buffers of samples.
 set( TARGET au3-realtime-effects )
 
 set( SOURCES
+   EffectCurveSchedule.h # daw/main: effect curves
    RealtimeEffectList.cpp
    RealtimeEffectList.h
    RealtimeEffectManager.cpp

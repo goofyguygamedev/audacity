@@ -174,9 +174,11 @@ Track::Holder MixAndRender(const TrackIterRange<const WaveTrack>& trackRange,
 #include "au3-realtime-effects/RealtimeEffectList.h"
 #include "au3-realtime-effects/RealtimeEffectState.h"
 
+#include "EffectCurveInstance.h" // daw/main
+
 template<typename Host>
 std::vector<MixerOptions::StageSpecification>
-GetEffectStagesImpl(const Host& host)
+GetEffectStagesImpl(const Host& host, std::optional<double> startTime = std::nullopt)
 {
     auto& effects = RealtimeEffectList::Get(host);
     if (!effects.IsActive()) {
@@ -196,6 +198,24 @@ GetEffectStagesImpl(const Host& host)
         if (!settings.has_value()) {
             continue;
         }
+        // daw/main: effect curves. Mixed with the dry signal by the curve, which needs the mix's start time.
+        if (pState->IsCurveDriven()) {
+            if (!startTime) {
+                continue;
+            }
+            auto schedule = pState->GetCurveSchedule();
+            const double t0 = *startTime;
+            result.emplace_back(MixerOptions::StageSpecification {
+                [pEffect, schedule, t0]() -> std::shared_ptr<EffectInstance> {
+                    auto inner = pEffect->MakeInstance();
+                    if (!inner) {
+                        return nullptr;
+                    }
+                    return std::make_shared<EffectCurveInstance>(std::move(inner), schedule, t0);
+                },
+                settings });
+            continue;
+        }
         auto& stage = result.emplace_back(MixerOptions::StageSpecification {
             [pEffect]{ return pEffect->MakeInstance(); },
             settings });
@@ -204,15 +224,15 @@ GetEffectStagesImpl(const Host& host)
 }
 
 std::vector<MixerOptions::StageSpecification>
-GetEffectStages(const WaveTrack& track)
+GetEffectStages(const WaveTrack& track, std::optional<double> startTime)
 {
-    return GetEffectStagesImpl(track);
+    return GetEffectStagesImpl(track, startTime);
 }
 
 std::vector<MixerOptions::StageSpecification>
-GetChannelGroupEffectStages(const ChannelGroup& group)
+GetChannelGroupEffectStages(const ChannelGroup& group, std::optional<double> startTime)
 {
-    return GetEffectStagesImpl(group);
+    return GetEffectStagesImpl(group, startTime);
 }
 
 std::vector<MixerOptions::StageSpecification>

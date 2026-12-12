@@ -52,6 +52,11 @@
         <file>gate/GateMeter.qml</file>
         <file>orbit/OrbitView.qml</file>
         <file>orbit/OrbitView3D.qml</file>
+        <file>modulation/TremoloView.qml</file>
+        <file>modulation/AutoPanView.qml</file>
+        <file>modulation/VibratoView.qml</file>
+        <file>modulation/FlangerView.qml</file>
+        <file>modulation/ChorusView.qml</file>
         <file>basstreble/BassTrebleView.qml</file>
         <file>paulstretch/PaulstretchView.qml</file>
         <file>noisegen/NoiseView.qml</file>

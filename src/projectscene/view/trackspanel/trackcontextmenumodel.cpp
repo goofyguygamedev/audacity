@@ -73,6 +73,7 @@ MenuItemList TrackContextMenuModel::makeStereoTrackItems()
         makeMenuItem(PROJECTSCENE_TOGGLE_VERTICAL_RULERS_COMMAND),
         makeMenu(muse::TranslatableString("trackcontextmenu", "Meters && monitoring"), makeMeterMonitoringItems()),
         makeLockItem(miditrack::MIDITRACK_TOGGLE_KEY_LOCK_COMMAND), // daw/main
+        makeLockItem(miditrack::MIDITRACK_SAMPLE_TO_INSTRUMENT_COMMAND), // daw/main: same trackId query
         makeSeparator(),
         makeMenuItem(trackedit::TRACKEDIT_TRACK_SWAP_CHANNELS_COMMAND),
         makeMenuItem(trackedit::TRACKEDIT_TRACK_SPLIT_STEREO_TO_LR_COMMAND),
@@ -100,6 +101,7 @@ MenuItemList TrackContextMenuModel::makeMonoTrackItems()
         makeMenuItem(PROJECTSCENE_TOGGLE_VERTICAL_RULERS_COMMAND),
         makeMenu(muse::TranslatableString("trackcontextmenu", "Meters && monitoring"), makeMeterMonitoringItems()),
         makeLockItem(miditrack::MIDITRACK_TOGGLE_KEY_LOCK_COMMAND), // daw/main
+        makeLockItem(miditrack::MIDITRACK_SAMPLE_TO_INSTRUMENT_COMMAND), // daw/main: same trackId query
         makeSeparator(),
         makeMenuItem(trackedit::TRACKEDIT_TRACK_MAKE_STEREO_COMMAND),
         makeSeparator(),
@@ -136,6 +138,11 @@ MenuItemList TrackContextMenuModel::makeMidiTrackItems()
         makeMenuItem(trackedit::TRACKEDIT_TRACK_DUPLICATE_COMMAND),
         makeMenuItem(trackedit::TRACKEDIT_TRACK_DELETE_COMMAND),
         makeSeparator(),
+        //: MIDI track menu: submenu of grids to move the track's notes onto
+        makeMenu(muse::TranslatableString("trackcontextmenu", "Quantize"), makeQuantizeItems()),
+        //: MIDI track menu: submenu that moves the track's notes up or down
+        makeMenu(muse::TranslatableString("trackcontextmenu", "Transpose"), makeTransposeItems()),
+        makeSeparator(),
         makeMenu(muse::TranslatableString("trackcontextmenu", "Move track"), makeTrackMoveItems()),
         makeMenu(muse::TranslatableString("trackcontextmenu", "Track color"), makeTrackColorItems(), TRACK_COLOR_MENU_ID),
         makeMenu(muse::TranslatableString("trackcontextmenu", "Track height"), makeTrackHeightItems()),
@@ -144,7 +151,51 @@ MenuItemList TrackContextMenuModel::makeMidiTrackItems()
     };
 }
 
-// daw/main: "Lock key" / "Lock tempo" for this track (checked when locked)
+// daw/main: Transpose submenu: octaves (the key stays) and semitones (the track's key moves too)
+MenuItemList TrackContextMenuModel::makeTransposeItems()
+{
+    const auto item = [this](int semitones, const muse::TranslatableString& title) {
+        return makeMenuItem(muse::rcommand::make_query(miditrack::MIDITRACK_TRANSPOSE_COMMAND, {
+            { miditrack::MIDITRACK_TRACK_ID_PARAM, Val(static_cast<int64_t>(m_trackId)) },
+            { miditrack::MIDITRACK_SEMITONES_PARAM, Val(semitones) },
+        }), title);
+    };
+    return {
+        //: Transpose submenu of a MIDI track
+        item(12, muse::TranslatableString("trackcontextmenu", "Octave up")),
+        //: Transpose submenu of a MIDI track
+        item(-12, muse::TranslatableString("trackcontextmenu", "Octave down")),
+        makeSeparator(),
+        //: Transpose submenu of a MIDI track; the track's key moves up too
+        item(1, muse::TranslatableString("trackcontextmenu", "Semitone up")),
+        //: Transpose submenu of a MIDI track; the track's key moves down too
+        item(-1, muse::TranslatableString("trackcontextmenu", "Semitone down")),
+    };
+}
+
+// daw/main: Quantize submenu: note starts to each grid, then the same grids for starts and lengths
+MenuItemList TrackContextMenuModel::makeQuantizeItems()
+{
+    const auto gridItems = [this](bool lengths) {
+        MenuItemList items;
+        for (const miditrack::QuantizeGrid& g : miditrack::quantizeGrids()) {
+            items << makeMenuItem(muse::rcommand::make_query(miditrack::MIDITRACK_QUANTIZE_COMMAND, {
+                { miditrack::MIDITRACK_TRACK_ID_PARAM, Val(static_cast<int64_t>(m_trackId)) },
+                { miditrack::MIDITRACK_QUANTIZE_GRID_PARAM, Val(g.denominator) },
+                { miditrack::MIDITRACK_QUANTIZE_TRIPLET_PARAM, Val(g.triplet) },
+                { miditrack::MIDITRACK_QUANTIZE_LENGTHS_PARAM, Val(lengths) },
+            }), miditrack::quantizeGridTitle(g));
+        }
+        return items;
+    };
+    MenuItemList items = gridItems(false);
+    items << makeSeparator();
+    //: Quantize submenu: also snap where each note ends, not only where it starts
+    items << makeMenu(muse::TranslatableString("trackcontextmenu", "Starts and lengths"), gridItems(true));
+    return items;
+}
+
+// daw/main: a miditrack command for this track ("Lock key" is checked when locked)
 muse::uicomponents::MenuItem* TrackContextMenuModel::makeLockItem(const muse::rcommand::Command& command)
 {
     return makeMenuItem(muse::rcommand::make_query(command, {

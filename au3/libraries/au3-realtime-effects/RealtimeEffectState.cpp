@@ -389,7 +389,21 @@ std::shared_ptr<RealtimeEffectState> RealtimeEffectState::Clone() const
         pNewState->mMovedOutputs = mPlugin->MakeOutputs();
     }
     pNewState->mMainSettings.Set(mMainSettings);
+    pNewState->mCurveId = mCurveId; // daw/main
+    pNewState->SetCurveSchedule(GetCurveSchedule()); // daw/main
     return pNewState;
+}
+
+// daw/main
+void RealtimeEffectState::SetCurveSchedule(std::shared_ptr<const EffectCurveSchedule> schedule)
+{
+    mCurveSchedule.store(std::move(schedule));
+}
+
+// daw/main
+std::shared_ptr<const EffectCurveSchedule> RealtimeEffectState::GetCurveSchedule() const
+{
+    return mCurveSchedule.load();
 }
 
 void RealtimeEffectState::SetID(const PluginID& id)
@@ -806,6 +820,7 @@ static const auto parameterAttribute = "parameter";
 static const auto nameAttribute = "name";
 static const auto valueAttribute = "value";
 static constexpr auto activeAttribute = "active";
+static constexpr auto curveIdAttribute = "dawCurveId"; // daw/main: effect curves
 
 static wxArrayString splitEffectId(const PluginID& id)
 {
@@ -858,6 +873,7 @@ bool RealtimeEffectState::HandleXMLTag(
         mParameters.clear();
         mPlugin = nullptr;
         mID.clear();
+        mCurveId = 0; // daw/main
         for (auto&[attr, value] : attrs) {
             if (attr == idAttribute) {
                 SetID(resolveEffectId(normalizeEffectIdPathSeparators(value.ToWString())));
@@ -868,6 +884,11 @@ bool RealtimeEffectState::HandleXMLTag(
                 // Updating the EffectSettingsExtra although we haven't yet built
                 // the settings
                 mMainSettings.settings.extra.SetActive(value.Get<bool>());
+            } else if (attr == curveIdAttribute) { // daw/main
+                unsigned long long curveId = 0;
+                if (value.TryGet(curveId)) {
+                    mCurveId = curveId;
+                }
             }
         }
         return true;
@@ -914,6 +935,9 @@ void RealtimeEffectState::WriteXML(XMLWriter& xmlFile)
     const auto active = mMainSettings.settings.extra.GetActive();
     xmlFile.WriteAttr(activeAttribute, active);
     xmlFile.WriteAttr(idAttribute, mID);
+    if (mCurveId != 0) { // daw/main
+        xmlFile.WriteAttr(curveIdAttribute, wxString::Format("%llu", static_cast<unsigned long long>(mCurveId)));
+    }
 
     CommandParameters cmdParms;
     if (mPlugin && mPlugin->SaveSettings(mMainSettings.settings, cmdParms)) {

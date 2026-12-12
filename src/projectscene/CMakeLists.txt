@@ -77,6 +77,10 @@ set(MODULE_SRC
     ${CMAKE_CURRENT_LIST_DIR}/view/trackspanel/labeltrackitem.h
     ${CMAKE_CURRENT_LIST_DIR}/view/trackspanel/miditrackitem.cpp
     ${CMAKE_CURRENT_LIST_DIR}/view/trackspanel/miditrackitem.h
+    ${CMAKE_CURRENT_LIST_DIR}/view/sampler/sampletoinstrumentmodel.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/view/sampler/sampletoinstrumentmodel.h
+    ${CMAKE_CURRENT_LIST_DIR}/view/sampler/sampledinstrumentsmodel.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/view/sampler/sampledinstrumentsmodel.h
     ${CMAKE_CURRENT_LIST_DIR}/view/trackspanel/pianokeysview.cpp
     ${CMAKE_CURRENT_LIST_DIR}/view/trackspanel/pianokeysview.h
     ${CMAKE_CURRENT_LIST_DIR}/view/trackspanel/trackcontextmenumodel.cpp
@@ -130,6 +134,11 @@ set(MODULE_SRC
     ${CMAKE_CURRENT_LIST_DIR}/view/tracksitemsview/au3/clipfadecurveitem.h
     ${CMAKE_CURRENT_LIST_DIR}/view/tracksitemsview/midinotesview.cpp
     ${CMAKE_CURRENT_LIST_DIR}/view/tracksitemsview/midinotesview.h
+    # daw/main: effect curves on clips and MIDI boxes
+    ${CMAKE_CURRENT_LIST_DIR}/view/effectcurves/effectcurvemenu.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/view/effectcurves/effectcurvemenu.h
+    ${CMAKE_CURRENT_LIST_DIR}/view/effectcurves/effectcurvesview.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/view/effectcurves/effectcurvesview.h
     ${CMAKE_CURRENT_LIST_DIR}/view/tracksitemsview/au3/clipfadecurveitem.cpp
     # daw/main: curve-adjustable fades and the loop-extend handle
     ${CMAKE_CURRENT_LIST_DIR}/view/tracksitemsview/au3/fadecurveutils.cpp

@@ -17,6 +17,8 @@ set( SOURCES
    EffectPlugin.h
    LoadEffects.cpp
    LoadEffects.h
+   EffectCurveInstance.cpp # daw/main: effect curves in exports
+   EffectCurveInstance.h
    MixAndRender.cpp
    MixAndRender.h
    PerTrackEffect.cpp

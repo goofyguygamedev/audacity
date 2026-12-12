@@ -12,15 +12,20 @@ set(MODULE_SRC
     ${CMAKE_CURRENT_LIST_DIR}/midiinputtypes.h
     ${CMAKE_CURRENT_LIST_DIR}/imidiinputdevices.h
     ${CMAKE_CURRENT_LIST_DIR}/miditrackcommands.h
+    ${CMAKE_CURRENT_LIST_DIR}/miditracktransposecommands.h
     ${CMAKE_CURRENT_LIST_DIR}/miditracktypes.h
     ${CMAKE_CURRENT_LIST_DIR}/imiditracknotes.h
     ${CMAKE_CURRENT_LIST_DIR}/imidilibrary.h
     ${CMAKE_CURRENT_LIST_DIR}/midilibrarytypes.h
+    ${CMAKE_CURRENT_LIST_DIR}/samplertypes.h
+    ${CMAKE_CURRENT_LIST_DIR}/isampleinstruments.h
 
     ${CMAKE_CURRENT_LIST_DIR}/internal/midiinputdevices.cpp
     ${CMAKE_CURRENT_LIST_DIR}/internal/midiinputdevices.h
     ${CMAKE_CURRENT_LIST_DIR}/internal/miditrackcommandsregister.cpp
     ${CMAKE_CURRENT_LIST_DIR}/internal/miditrackcommandsregister.h
+    ${CMAKE_CURRENT_LIST_DIR}/internal/miditrackcommandsstate.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/internal/miditrackcommandsstate.h
     ${CMAKE_CURRENT_LIST_DIR}/internal/miditrackcontroller.cpp
     ${CMAKE_CURRENT_LIST_DIR}/internal/miditrackcontroller.h
     ${CMAKE_CURRENT_LIST_DIR}/internal/au3miditracknotes.cpp
@@ -31,6 +36,14 @@ set(MODULE_SRC
     ${CMAKE_CURRENT_LIST_DIR}/internal/midilivemonitor.h
     ${CMAKE_CURRENT_LIST_DIR}/internal/midirecorder.cpp
     ${CMAKE_CURRENT_LIST_DIR}/internal/midirecorder.h
+
+    # Make MIDI instrument from audio (sampler)
+    ${CMAKE_CURRENT_LIST_DIR}/internal/sampler/au3sampleinstruments.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/internal/sampler/au3sampleinstruments.h
+    ${CMAKE_CURRENT_LIST_DIR}/internal/sampler/sampleinstrumentbuilder.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/internal/sampler/sampleinstrumentbuilder.h
+    ${CMAKE_CURRENT_LIST_DIR}/internal/sampler/samplesource.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/internal/sampler/samplesource.h
 
     # Game-engine music export: .mid + trimmed .sf2 + manifest
     ${CMAKE_CURRENT_LIST_DIR}/internal/gameexport/gamemusicexportplugin.cpp
@@ -62,6 +75,7 @@ target_link_libraries(miditrack PRIVATE
     au3-note-track
     au3-numeric-formats # daw/main: tempo, time signature and key for the game music export
     au3-project
+    au3-realtime-effects # daw/main: live keyboard runs the track's effects
     au3-time-frequency-selection
     au3-wave-track
     au3-track

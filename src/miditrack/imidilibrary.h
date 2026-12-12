@@ -13,8 +13,10 @@
 #include "framework/global/io/path.h"
 #include "framework/global/modularity/imoduleinterface.h"
 #include "framework/global/types/ret.h"
+#include "framework/global/types/retval.h"
 
 #include "midilibrarytypes.h"
+#include "samplertypes.h"
 
 namespace au::miditrack {
 class IMidiLibrary : MODULE_GLOBAL_INTERFACE
@@ -46,5 +48,31 @@ public:
 
     virtual muse::io::path_t userSoundFontsDir() const = 0;
     virtual muse::io::path_t userPatternsDir() const = 0;
+
+    // Instruments made from audio ("Make MIDI instrument from audio"), one .sf2 each in
+    // <user data>/Sampled Instruments/<category>/. Changes are announced by soundFontsChanged().
+
+    //! Sorted by category, then name
+    virtual std::vector<SampledInstrument> sampledInstruments() const = 0;
+    //! The category folders that exist and aren't premade ones (see sampleCategoryFolders)
+    virtual std::vector<std::string> customSampleCategories() const = 0;
+    //! Saves an instrument in a category folder (made if needed); a name that is taken gets " 2", " 3"…
+    //! With `replacePath` (an existing instrument) it is overwritten in place, or moved first if the
+    //! category or name changed, so projects that use it play the new sound.
+    //! @return the path of the .sf2
+    virtual muse::RetVal<std::string> saveSampledInstrument(const std::string& category, const std::string& name,
+                                                           const SampledInstrumentFiles& files,
+                                                           const std::string& replacePath = {}) = 0;
+    //! Renames and/or moves an instrument (with its source files). Projects that use the old place
+    //! still find it (the library remembers the move). @return the new path
+    virtual muse::RetVal<std::string> moveSampledInstrument(const std::string& path, const std::string& category,
+                                                           const std::string& name) = 0;
+    //! Deletes the instrument and its source files; tracks that use it become silent
+    virtual muse::Ret deleteSampledInstrument(const std::string& path) = 0;
+    //! What it was made from (sf2 left empty); empty source if it wasn't saved
+    virtual SampledInstrumentFiles sampledInstrumentSource(const std::string& path) const = 0;
+    //! The sampled instrument at this path (a resolved SoundFont path), if it is one
+    virtual std::optional<SampledInstrument> sampledInstrument(const std::string& path) const = 0;
+    virtual muse::io::path_t userSampledInstrumentsDir() const = 0;
 };
 }

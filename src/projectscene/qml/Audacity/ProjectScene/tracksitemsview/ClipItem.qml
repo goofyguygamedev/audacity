@@ -1349,6 +1349,21 @@ Rectangle {
         }
     }
 
+    // daw/main: effect curves (ADR-0015), under the fades so their handles win
+    EffectCurvesLayer {
+        id: effectCurves
+
+        y: viewsColumn.y
+        width: root.width
+        height: viewsColumn.height
+        visible: !root.collapsed && !root.moveActive
+        trackId: root.clipKey.trackId()
+        clipId: root.clipKey.itemId()
+        originTime: waveView.itemStartTime
+        zoom: root.context ? root.context.zoom : 1
+        drawingTop: header.visible ? Math.max(0, header.y + header.height - y) : 0
+    }
+
     ClipFades {
         id: fades
 

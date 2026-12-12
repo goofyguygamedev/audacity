@@ -15,6 +15,8 @@ set( SOURCES
    NoteTrack.cpp
    NoteTrack.h
    NoteTrackSynth.cpp
+   LiveEffectChain.cpp # daw/main
+   LiveEffectChain.h
    TrackMusicLocks.cpp
    TrackMusicLocks.h
    NoteTrackSynth.h

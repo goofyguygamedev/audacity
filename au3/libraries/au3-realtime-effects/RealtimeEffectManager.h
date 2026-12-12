@@ -139,7 +139,7 @@ private:
 
     /*! @copydoc ProcessScope::Process */
     size_t Process(bool suspended, const ChannelGroup* group, float* const* buffers, float* const* scratch, float* dummy, unsigned nBuffers,
-                   size_t numSamples);
+                   size_t numSamples, const double* times = nullptr /* daw/main: effect curves */);
     void ProcessEnd(bool suspended) noexcept;
 
     RealtimeEffectManager(const RealtimeEffectManager&) = delete;
@@ -271,13 +271,15 @@ public:
                    float* const* scratch,
                    float* dummy,
                    unsigned nBuffers, //!< how many buffers; equal number of scratches
-                   size_t numSamples //!< length of each buffer
+                   size_t numSamples, //!< length of each buffer
+                   //! daw/main: the timeline time of each sample, for effect curves (they stay dry without)
+                   const double* times = nullptr
                    )
     {
         if (const auto pProject = mwProject.lock()) {
             return RealtimeEffectManager::Get(*pProject)
                    .Process(mSuspended, group, buffers, scratch, dummy,
-                            nBuffers, numSamples);
+                            nBuffers, numSamples, times);
         }
         return 0; // consider them trivially processed
     }

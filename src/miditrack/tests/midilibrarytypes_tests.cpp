@@ -168,3 +168,38 @@ TEST(MidiLibrary, GroupsInstrumentsByFamily)
     EXPECT_EQ(groups[2].instruments, (std::vector<size_t> { 0 }));
     EXPECT_TRUE(groupInstruments({}).empty());
 }
+
+TEST(MidiLibrary, PatternPreviewSoundSuitsThePattern)
+{
+    const auto sound = [](const char* genre, const char* kind) {
+        const PatternPreviewSound s = patternPreviewSound({ genre, kind, "x", "x.mid" });
+        return std::make_pair(s.bank, s.program);
+    };
+    const auto family = [](const char* genre, const char* kind) {
+        const PatternPreviewSound s = patternPreviewSound({ genre, kind, "x", "x.mid" });
+        return instrumentFamily(s.bank, s.program);
+    };
+    // Drums on a drum kit, whatever the genre
+    for (const char* genre : { "Pop", "Jazz", "Techno", "Metal", "Classical", "Some new genre" }) {
+        EXPECT_EQ(family(genre, "Drums"), InstrumentFamily::DrumKits) << genre;
+    }
+    EXPECT_EQ(sound("Pop", "Drums"), std::make_pair(128, 0));
+    EXPECT_EQ(sound("House & EDM", "Drums"), std::make_pair(128, 25)); // TR-808
+    // Bass on a bass
+    for (const char* genre : { "Pop", "Jazz", "Techno", "Metal", "Reggae", "Some new genre" }) {
+        EXPECT_EQ(family(genre, "Bass"), InstrumentFamily::Bass) << genre;
+    }
+    // Piano is the plain default for chords and melodies
+    EXPECT_EQ(sound("Pop", "Chords"), std::make_pair(0, 0));
+    EXPECT_EQ(sound("Pop", "Melodies"), std::make_pair(0, 0));
+    EXPECT_EQ(sound("Some new genre", "Arpeggios"), std::make_pair(0, 0));
+    EXPECT_EQ(sound("Some new genre", ""), std::make_pair(0, 0));
+    // Genre flavours (case doesn't matter)
+    EXPECT_EQ(family("Rock", "Chords"), InstrumentFamily::Guitar);
+    EXPECT_EQ(family("synthwave & 80s", "Chords"), InstrumentFamily::SynthPad);
+    EXPECT_EQ(family("Video Game & Chiptune", "Melodies"), InstrumentFamily::SynthLead);
+    EXPECT_EQ(family("Video Game & Chiptune", "Drums"), InstrumentFamily::DrumKits);
+    EXPECT_EQ(family("Jazz", "Chords"), InstrumentFamily::Piano); // electric piano
+    // A "Drums" genre folder (old user layout) is drums too
+    EXPECT_EQ(family("Drums", ""), InstrumentFamily::DrumKits);
+}

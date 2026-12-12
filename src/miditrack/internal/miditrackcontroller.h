@@ -9,6 +9,7 @@
 #include "framework/global/modularity/ioc.h"
 #include "framework/rcommand/commandable.h"
 #include "framework/rcommand/icommanddispatcher.h"
+#include "framework/interactive/iinteractive.h"
 
 #include "context/iglobalcontext.h"
 #include "trackedit/iprojecthistory.h"
@@ -26,6 +27,7 @@ class MidiTrackController : public muse::rcommand::Commandable, public muse::asy
     muse::ContextInject<trackedit::ISelectionController> selectionController{ this };
     muse::ContextInject<trackedit::ITrackNavigationController> trackNavigationController{ this };
     muse::ContextInject<IMidiTrackNotes> midiTrackNotes{ this };
+    muse::ContextInject<muse::IInteractive> interactive{ this };
 
 public:
     MidiTrackController(const muse::modularity::ContextPtr& ctx)
@@ -36,5 +38,9 @@ public:
 private:
     muse::Ret newMidiTrack();
     muse::Ret toggleLock(const muse::rcommand::Params& params, bool key);
+    muse::Ret quantize(const muse::rcommand::Params& params);
+    muse::Ret transposeTrack(const muse::rcommand::Params& params);
+    muse::Ret transposeProject(int semitones);
+    muse::Ret openSampler(const muse::rcommand::Params& params);
 };
 }

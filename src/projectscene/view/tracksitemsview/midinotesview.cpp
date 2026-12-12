@@ -10,11 +10,14 @@
 
 #include <QGuiApplication>
 #include <QKeyEvent>
+#include <QKeySequence>
 #include <QPainter>
 #include <QPainterPath>
 #include <QStyleHints>
 
 #include "framework/global/translation.h"
+
+#include "miditrack/miditrackcommands.h"
 
 using namespace au::projectscene;
 using namespace au::miditrack;
@@ -31,6 +34,23 @@ constexpr int DEFAULT_VELOCITY = 100;
 constexpr int HINT_DELAY_MS = 1000;
 constexpr int FLASH_MS = 500;           // colour -> white -> colour every second
 constexpr double SAME_EPS = 1e-6;
+constexpr qreal EDGE_OUTER = 4.0;       // grab zone of a loop box's side, outside and inside the box
+constexpr qreal EDGE_INNER = 3.0;
+
+//! What Ctrl+C copied: notes (times relative to `origin`), or a whole loop box with its notes
+struct MidiClipboard {
+    enum class Kind { Empty, Notes, Pattern } kind = Kind::Empty;
+    au::miditrack::MidiNotes notes;   //!< start times relative to `origin`
+    au::miditrack::MidiRegion region; //!< Pattern: the box, start/end relative to `origin` (start = 0)
+    double origin = 0.0;              //!< where the copy started on the timeline
+    double span = 0.0;                //!< length of the copied notes / box
+};
+
+MidiClipboard& clipboard()
+{
+    static MidiClipboard c;
+    return c;
+}
 
 bool sameNote(const au::miditrack::MidiNote& a, const au::miditrack::MidiNote& b)
 {
@@ -57,7 +77,7 @@ MidiNotesView::MidiNotesView(QQuickItem* parent)
     m_hintTimer.setSingleShot(true);
     m_hintTimer.setInterval(HINT_DELAY_MS);
     connect(&m_hintTimer, &QTimer::timeout, this, [this]() {
-        if (!noteAt(m_hoverPos) && !handleAt(m_hoverPos) && !regionTopBarAt(m_hoverPos) && m_drag == DragKind::None) {
+        if (!noteAt(m_hoverPos) && !handleAt(m_hoverPos) && !regionTopBarAt(m_hoverPos) && !regionEdgeAt(m_hoverPos) && m_drag == DragKind::None) {
             m_showHint = true;
             update();
         }
@@ -244,6 +264,11 @@ MidiRegion MidiNotesView::shownRegion(size_t index) const
     case DragKind::ExtendLoop:
         r.end = m_dragLoopEnd;
         break;
+    case DragKind::TrimStart:
+    case DragKind::TrimEnd:
+        r.start = m_dragTrimStart;
+        r.end = m_dragTrimEnd;
+        break;
     case DragKind::MoveRegion: {
         const double delta = m_dragRegionStart - r.start;
         r.start += delta;
@@ -306,6 +331,43 @@ std::optional<size_t> MidiNotesView::regionAt(double x) const
         }
     }
     return std::nullopt;
+}
+
+std::optional<std::pair<size_t, bool> > MidiNotesView::regionEdgeAt(const QPointF& p) const
+{
+    if (p.y() < 0 || p.y() > height()) {
+        return std::nullopt;
+    }
+    // The selected box first, then the later ones (drawn on top)
+    std::vector<size_t> order;
+    if (m_selectedRegion >= 0 && m_selectedRegion < static_cast<int>(m_regions.size())) {
+        order.push_back(static_cast<size_t>(m_selectedRegion));
+    }
+    for (size_t i = m_regions.size(); i-- > 0;) {
+        if (static_cast<int>(i) != m_selectedRegion) {
+            order.push_back(i);
+        }
+    }
+    for (const size_t i : order) {
+        const qreal x0 = timeToX(m_regions[i].start);
+        const qreal x1 = timeToX(m_regions[i].end);
+        const qreal inner = std::min(EDGE_INNER, (x1 - x0) / 3);
+        if (p.x() >= x1 - inner && p.x() <= x1 + EDGE_OUTER) {
+            return std::make_pair(i, false);
+        }
+        if (p.x() >= x0 - EDGE_OUTER && p.x() <= x0 + inner) {
+            return std::make_pair(i, true);
+        }
+    }
+    return std::nullopt;
+}
+
+double MidiNotesView::snapEdgeTime(double t) const
+{
+    if (m_context && m_context->isSnapEnabled()) {
+        return m_context->applySnapToTime(t);
+    }
+    return snapToGrid(t, noteStep());
 }
 
 std::optional<std::pair<size_t, bool> > MidiNotesView::fadeHandleAt(const QPointF& p) const
@@ -466,11 +528,19 @@ void MidiNotesView::paint(QPainter* painter)
     const QColor selectedBorder(255, 255, 255);
     const bool dragging = m_drag == DragKind::MoveNotes || m_drag == DragKind::ResizeNotes;
     const bool movingRegion = m_drag == DragKind::MoveRegion;
+    const bool trimming = m_drag == DragKind::TrimStart || m_drag == DragKind::TrimEnd;
     for (size_t i = 0; i < m_notes.size(); ++i) {
         const bool selected = isSelected(i);
         MidiNote n = (selected && dragging) ? moved(m_notes[i]) : m_notes[i];
         if (movingRegion && inRegion(m_notes[i], m_regions[m_dragIndex])) {
             n.startTime += m_dragRegionStart - m_regions[m_dragIndex].start;
+        }
+        if (trimming && inRegion(m_notes[i], m_regions[m_dragIndex])) {
+            // Shown as they'd be after the trim: cut off outside it, shortened at its end
+            if (n.startTime < m_dragTrimStart - SAME_EPS || n.startTime >= m_dragTrimEnd - SAME_EPS) {
+                continue;
+            }
+            n.duration = std::min(n.duration, m_dragTrimEnd - n.startTime);
         }
         if (n.pitch < m_view.low || n.pitch > m_view.high) {
             continue;
@@ -578,6 +648,76 @@ void MidiNotesView::deleteRegion(int index)
     midiTrackNotes()->deleteRegion(m_trackId, static_cast<size_t>(index));
 }
 
+namespace {
+const QString QUANTIZE_ITEM_PREFIX = QStringLiteral("quantize:");
+}
+
+QVariantList MidiNotesView::quantizeMenuItems() const
+{
+    // Item ids: "quantize:<denominator>:<triplet 0/1>:<lengths 0/1>"
+    const auto gridItems = [](bool lengths) {
+        QVariantList items;
+        for (const miditrack::QuantizeGrid& g : miditrack::quantizeGrids()) {
+            QVariantMap item;
+            item["id"] = QUANTIZE_ITEM_PREFIX + QString("%1:%2:%3").arg(g.denominator).arg(g.triplet ? 1 : 0).arg(lengths ? 1 : 0);
+            item["title"] = miditrack::quantizeGridTitle(g).qTranslated();
+            items << item;
+        }
+        return items;
+    };
+    QVariantList items = gridItems(false);
+    items << QVariantMap();
+    QVariantMap lengths;
+    lengths["id"] = QStringLiteral("quantizeLengths");
+    //: Quantize submenu: also snap where each note ends, not only where it starts
+    lengths["title"] = muse::qtrc("projectscene", "Starts and lengths");
+    lengths["subitems"] = gridItems(true);
+    items << lengths;
+    return items;
+}
+
+bool MidiNotesView::quantizeRegion(int index, const QString& itemId)
+{
+    if (!itemId.startsWith(QUANTIZE_ITEM_PREFIX)) {
+        return false;
+    }
+    const QStringList parts = itemId.mid(QUANTIZE_ITEM_PREFIX.size()).split(':');
+    if (parts.size() != 3 || index < 0 || index >= static_cast<int>(m_regions.size()) || !midiTrackNotes()) {
+        return true;
+    }
+    const int denominator = parts[0].toInt();
+    if (denominator <= 0) {
+        return true;
+    }
+    m_selection.clear(); // stored as note values, which quantizing changes
+    midiTrackNotes()->quantize(m_trackId, index, miditrack::quantizeSettings(denominator, parts[1] == "1", parts[2] == "1"));
+    return true;
+}
+
+QStringList MidiNotesView::regionNames(int index) const
+{
+    QStringList names;
+    if (index < 0 || index >= static_cast<int>(m_regions.size())) {
+        return names;
+    }
+    const MidiRegion& box = m_regions[static_cast<size_t>(index)];
+    auto add = [&names](const MidiRegion& r) {
+        //: A MIDI loop box with no stored name (made before names were saved)
+        const QString name = r.name.empty() ? muse::qtrc("projectscene", "Unnamed pattern") : QString::fromStdString(r.name);
+        if (!names.contains(name)) {
+            names << name;
+        }
+    };
+    add(box);
+    for (size_t i = 0; i < m_regions.size(); ++i) {
+        const MidiRegion& r = m_regions[i];
+        if (static_cast<int>(i) != index && r.start < box.end - 1e-9 && r.end > box.start + 1e-9) {
+            add(r);
+        }
+    }
+    return names;
+}
+
 MidiNote MidiNotesView::moved(const MidiNote& n) const
 {
     MidiNote r = n;
@@ -636,10 +776,130 @@ void MidiNotesView::highlightTrackAndSeek(double time)
     }
 }
 
+// ---- copy and paste
+
+bool MidiNotesView::canCopy() const
+{
+    return !m_selection.empty() || m_selectedRegion >= 0;
+}
+
+bool MidiNotesView::canPaste()
+{
+    return clipboard().kind != MidiClipboard::Kind::Empty;
+}
+
+void MidiNotesView::copySelection(bool cut)
+{
+    if (!midiTrackNotes()) {
+        return;
+    }
+    MidiClipboard& c = clipboard();
+    if (!m_selection.empty()) {
+        const std::vector<size_t> indices = selectedIndices();
+        if (indices.empty()) {
+            return;
+        }
+        double first = m_notes[indices.front()].startTime;
+        double last = first;
+        for (const size_t i : indices) {
+            first = std::min(first, m_notes[i].startTime);
+            last = std::max(last, m_notes[i].startTime + m_notes[i].duration);
+        }
+        // Keep the notes' place on the 16th grid: offsets from the 16th at or before the first note
+        const double origin = snapDown(first, noteStep());
+        c = MidiClipboard {};
+        c.kind = MidiClipboard::Kind::Notes;
+        c.origin = origin;
+        c.span = std::max(noteStep(), last - origin);
+        for (const size_t i : indices) {
+            MidiNote n = m_notes[i];
+            n.startTime -= origin;
+            c.notes.push_back(n);
+        }
+        if (cut) {
+            m_selection.clear();
+            midiTrackNotes()->deleteNotes(m_trackId, indices);
+        }
+        return;
+    }
+    if (m_selectedRegion >= 0 && m_selectedRegion < static_cast<int>(m_regions.size())) {
+        const MidiRegion& r = m_regions[static_cast<size_t>(m_selectedRegion)];
+        c = MidiClipboard {};
+        c.kind = MidiClipboard::Kind::Pattern;
+        c.origin = r.start;
+        c.span = r.end - r.start;
+        c.region = r;
+        c.region.start = 0.0;
+        c.region.end = c.span;
+        for (const MidiNote& n : m_notes) {
+            if (inRegion(n, r)) {
+                MidiNote copy = n;
+                copy.startTime -= r.start;
+                copy.duration = std::min(copy.duration, r.end - n.startTime);
+                c.notes.push_back(copy);
+            }
+        }
+        if (cut) {
+            deleteRegion(m_selectedRegion);
+        }
+    }
+}
+
+void MidiNotesView::paste()
+{
+    const MidiClipboard& c = clipboard();
+    if (!midiTrackNotes() || c.kind == MidiClipboard::Kind::Empty) {
+        return;
+    }
+    const bool atMouse = m_hovered && m_hoverPos.x() >= 0 && m_hoverPos.x() <= width();
+    if (c.kind == MidiClipboard::Kind::Notes) {
+        // At the mouse, else right after the copied notes
+        const double at = atMouse ? std::max(0.0, snapDown(xToTime(m_hoverPos.x()), noteStep())) : c.origin + snapToGrid(c.span + noteStep() / 2, noteStep());
+        const auto box = regionAt(timeToX(at + (c.notes.empty() ? 0.0 : c.notes.front().startTime)));
+        const MidiNotes added = pastedNotes(c.notes, at, box ? &m_regions[*box] : nullptr, m_notes);
+        if (added.empty()) {
+            return;
+        }
+        selectRegion(-1);
+        midiTrackNotes()->addNotes(m_trackId, added);
+        m_selection = added; // the pasted notes are selected, ready to move
+        reload();
+        return;
+    }
+    // A whole pattern: a new box at the mouse (snapped like moving a box), else right after the copied one
+    const double at = atMouse ? std::max(0.0, snapRegionTime(xToTime(m_hoverPos.x()))) : c.origin + c.span;
+    MidiRegion region = c.region;
+    region.start = at;
+    region.end = at + c.span;
+    MidiNotes notes;
+    for (MidiNote n : c.notes) {
+        n.startTime += at;
+        notes.push_back(n);
+    }
+    m_selection.clear();
+    midiTrackNotes()->addRegion(m_trackId, region, notes);
+    reload();
+    for (size_t i = 0; i < m_regions.size(); ++i) {
+        if (std::abs(m_regions[i].start - at) < SAME_EPS && std::abs(m_regions[i].end - region.end) < SAME_EPS) {
+            selectRegion(static_cast<int>(i)); // so Ctrl+V again pastes the next copy after the mouse moves
+            break;
+        }
+    }
+}
+
 // ---- editing
 
 bool MidiNotesView::event(QEvent* event)
 {
+    // Copy / cut / paste go to the lane while it has notes or a box selected, or a MIDI copy to paste
+    if (event->type() == QEvent::ShortcutOverride) {
+        auto* key = static_cast<QKeyEvent*>(event);
+        if (((key->matches(QKeySequence::Copy) || key->matches(QKeySequence::Cut)) && canCopy())
+            || (key->matches(QKeySequence::Paste) && canPaste())) {
+            event->accept();
+            return true;
+        }
+    }
     // Keep Delete and the arrow keys for the selected notes / loop box instead of the app's shortcuts
     if (event->type() == QEvent::ShortcutOverride && (!m_selection.empty() || m_selectedRegion >= 0)) {
         auto* key = static_cast<QKeyEvent*>(event);
@@ -663,6 +923,24 @@ bool MidiNotesView::event(QEvent* event)
 void MidiNotesView::keyPressEvent(QKeyEvent* event)
 {
     const bool shift = event->modifiers().testFlag(Qt::ShiftModifier);
+    if (event->matches(QKeySequence::Copy) || event->matches(QKeySequence::Cut)) {
+        if (canCopy()) {
+            copySelection(event->matches(QKeySequence::Cut));
+            event->accept();
+        } else {
+            event->ignore();
+        }
+        return;
+    }
+    if (event->matches(QKeySequence::Paste)) {
+        if (canPaste()) {
+            paste();
+            event->accept();
+        } else {
+            event->ignore();
+        }
+        return;
+    }
     if (m_selection.empty()) {
         if (m_selectedRegion >= 0 && (event->key() == Qt::Key_Delete || event->key() == Qt::Key_Backspace)) {
             deleteRegion(m_selectedRegion);
@@ -766,6 +1044,16 @@ void MidiNotesView::mousePressEvent(QMouseEvent* event)
         return;
     }
 
+    if (const auto e = regionEdgeAt(p)) {
+        forceActiveFocus();
+        m_dragIndex = e->first;
+        m_drag = e->second ? DragKind::TrimStart : DragKind::TrimEnd;
+        m_dragTrimStart = m_regions[e->first].start;
+        m_dragTrimEnd = m_regions[e->first].end;
+        event->accept();
+        return;
+    }
+
     if (const auto r = regionTopBarAt(p)) {
         forceActiveFocus(); // for Delete
         m_drag = DragKind::MoveRegion;
@@ -831,6 +1119,16 @@ void MidiNotesView::mouseMoveEvent(QMouseEvent* event)
         m_dragRegionStart = std::max(0.0, snapRegionTime(r.start + xToTime(p.x()) - xToTime(m_pressPos.x())));
         break;
     }
+    case DragKind::TrimStart: {
+        const MidiRegion& r = m_regions[m_dragIndex];
+        m_dragTrimStart = std::clamp(snapEdgeTime(xToTime(p.x())), 0.0, r.end - noteStep());
+        break;
+    }
+    case DragKind::TrimEnd: {
+        const MidiRegion& r = m_regions[m_dragIndex];
+        m_dragTrimEnd = std::max(snapEdgeTime(xToTime(p.x())), r.start + noteStep());
+        break;
+    }
     case DragKind::FadeIn: {
         const MidiRegion& r = m_regions[m_dragIndex];
         m_dragFades.fadeIn = std::clamp(xToTime(p.x()) - r.start, 0.0, r.end - r.start - m_dragFades.fadeOut);
@@ -890,6 +1188,25 @@ void MidiNotesView::mouseReleaseEvent(QMouseEvent* event)
             midiTrackNotes()->setRegionEnd(m_trackId, m_dragIndex, m_dragLoopEnd);
         }
         break;
+    case DragKind::TrimStart:
+    case DragKind::TrimEnd: {
+        const MidiRegion& r = m_regions[m_dragIndex];
+        if (std::abs(m_dragTrimStart - r.start) > 1e-6 || std::abs(m_dragTrimEnd - r.end) > 1e-6) {
+            const double start = m_dragTrimStart;
+            midiTrackNotes()->trimRegion(m_trackId, m_dragIndex, m_dragTrimStart, m_dragTrimEnd);
+            reload();
+            for (size_t i = 0; i < m_regions.size(); ++i) {
+                if (std::abs(m_regions[i].start - start) < 1e-6) {
+                    selectRegion(static_cast<int>(i));
+                    break;
+                }
+            }
+        } else if (!m_dragMoved) {
+            m_selection.clear();
+            selectRegion(static_cast<int>(m_dragIndex)); // a click on a side selects the box
+        }
+        break;
+    }
     case DragKind::MoveRegion:
         unsetCursor();
         if (m_dragMoved && std::abs(m_dragRegionStart - m_regions[m_dragIndex].start) > 1e-6) {
@@ -1000,6 +1317,7 @@ void MidiNotesView::hoverMoveEvent(QHoverEvent* event)
 {
     const QPointF p = event->position();
     m_hoverPos = p;
+    m_hovered = true;
     if (m_showHint) {
         m_showHint = false;
         update();
@@ -1019,6 +1337,8 @@ void MidiNotesView::hoverMoveEvent(QHoverEvent* event)
         setCursor(Qt::SizeHorCursor);
     } else if (curvePointAt(p)) {
         setCursor(Qt::SizeVerCursor);
+    } else if (regionEdgeAt(p)) {
+        setCursor(Qt::SplitHCursor);
     } else if (regionTopBarAt(p)) {
         setCursor(Qt::OpenHandCursor);
     } else if (const auto i = noteAt(p)) {
@@ -1033,6 +1353,7 @@ void MidiNotesView::hoverLeaveEvent(QHoverEvent* event)
 {
     m_hintTimer.stop();
     m_hoverRegion = -1;
+    m_hovered = false;
     if (m_showHint) {
         m_showHint = false;
     }

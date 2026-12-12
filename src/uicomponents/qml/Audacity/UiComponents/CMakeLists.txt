@@ -33,6 +33,8 @@ qt_add_qml_module(uicomponents_qml
         components/Frequency.qml
         components/GridPlot.qml
         components/MarqueeSelection.qml
+        components/PreviewMenu.qml
+        components/PreviewMenuLoader.qml
         components/RadioOptionsGroup.qml
         components/TimeSignature.qml
         components/Timecode.qml

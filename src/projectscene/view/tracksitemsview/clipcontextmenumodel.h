@@ -6,6 +6,9 @@
 #include "context/iglobalcontext.h"
 #include "uicomponents/qml/Muse/UiComponents/abstractmenumodel.h"
 
+#include "effects/effects_base/ieffectsmenuprovider.h" // daw/main
+#include "effectcurves/ieffectcurves.h" // daw/main
+
 #include "iprojectsceneconfiguration.h"
 #include "types/projectscenetypes.h"
 
@@ -16,6 +19,8 @@ class ClipContextMenuModel : public muse::uicomponents::AbstractMenuModel
 
     muse::GlobalInject<projectscene::IProjectSceneConfiguration> projectSceneConfiguration;
     muse::ContextInject<context::IGlobalContext> globalContext{ this };
+    muse::ContextInject<effects::IEffectsMenuProvider> effectsMenuProvider{ this }; // daw/main
+    muse::ContextInject<effectcurves::IEffectCurves> effectCurves{ this }; // daw/main
 
     Q_PROPERTY(ClipKey clipKey READ clipKey WRITE setClipKey NOTIFY clipKeyChanged FINAL)
 
@@ -23,6 +28,7 @@ public:
     ClipContextMenuModel() = default;
 
     Q_INVOKABLE void load() override;
+    Q_INVOKABLE void handleMenuItem(const QString& itemId) override; // daw/main: "Add effect curve" items
 
     ClipKey clipKey() const;
     void setClipKey(const ClipKey& newClipKey);
@@ -38,6 +44,7 @@ private:
 
     muse::rcommand::Params clipParams() const;
     muse::uicomponents::MenuItemList makeClipColourItems();
+    muse::uicomponents::MenuItemList makeEffectCurveItems(); // daw/main
     void updateColorCheckedState();
     void updateColorMenu();
 

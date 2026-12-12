@@ -4,11 +4,15 @@
 * daw/main: the lane of a MIDI track, a simple piano roll.
 * - Loop boxes: drag the thick top bar to move one (snapped), click it to select it (it flashes;
 *   Delete or right-click -> Delete pattern removes it), drag the top-right handle to repeat the loop.
+*   Drag a box's left or right side to cut it short (or out again: the loop fills the room).
+*   Ctrl+C / Ctrl+X on a selected box copies / cuts the whole pattern; Ctrl+V pastes it as a new box at
+*   the mouse (snapped), or right after the copied box when the mouse is elsewhere.
 *   Each box has fade-in/out handles in its bottom corners; drag on a fade curve to bend it, scroll
 *   over a fade to add/remove evenly spaced curve points.
 * - Notes: click selects, Shift+click adds/removes, drag on empty space selects the notes in the
 *   rubber band; dragging moves (16th snap) or, at a note's right edge, resizes the selection;
-*   Delete deletes; arrows move (Up/Down semitone, Shift octave, Left/Right 16th); double-click or
+*   Delete deletes; Ctrl+C / Ctrl+X / Ctrl+V copy, cut and paste notes (pasted at the mouse, 16th
+*   snap, and kept inside the box they land in); arrows move (Up/Down semitone, Shift octave, Left/Right 16th); double-click or
 *   Alt+click adds a note; right-click deletes.
 * - A plain click on empty space highlights the track and moves the play cursor; Ctrl+drag selects time.
 */
@@ -19,6 +23,7 @@
 #include <QColor>
 #include <QElapsedTimer>
 #include <QQuickPaintedItem>
+#include <QStringList>
 #include <QTimer>
 
 #include "framework/global/async/asyncable.h"
@@ -59,6 +64,11 @@ public:
 
     Q_INVOKABLE void init();
     Q_INVOKABLE void deleteRegion(int index);
+    //! The patterns in this loop box: its own name first, then those of boxes that overlap it
+    Q_INVOKABLE QStringList regionNames(int index) const;
+    //! daw/main: the Quantize submenu items of a loop box's menu, and running one of them
+    Q_INVOKABLE QVariantList quantizeMenuItems() const;
+    Q_INVOKABLE bool quantizeRegion(int index, const QString& itemId);
 
     void paint(QPainter* painter) override;
 
@@ -82,7 +92,7 @@ protected:
 
 private:
     enum class DragKind {
-        None, MoveNotes, ResizeNotes, ExtendLoop, MoveRegion, FadeIn, FadeOut, FadeCurve, Band, EmptyPress
+        None, MoveNotes, ResizeNotes, ExtendLoop, MoveRegion, TrimStart, TrimEnd, FadeIn, FadeOut, FadeCurve, Band, EmptyPress
     };
 
     void reload();
@@ -101,6 +111,10 @@ private:
     std::optional<size_t> handleAt(const QPointF& p) const;
     std::optional<size_t> regionTopBarAt(const QPointF& p) const;
     std::optional<size_t> regionAt(double x) const;
+    //! A loop box's left (true) or right side under the mouse, dragged to trim the box
+    std::optional<std::pair<size_t, bool> > regionEdgeAt(const QPointF& p) const;
+    //! Where a dragged box side goes: the project snap when it's on, else 16th notes
+    double snapEdgeTime(double t) const;
     //! A fade handle under the mouse: region index and fade-in (true) / fade-out
     std::optional<std::pair<size_t, bool> > fadeHandleAt(const QPointF& p) const;
     //! A fade curve point under the mouse: region, fade-in?, point index
@@ -130,6 +144,12 @@ private:
     void selectRegion(int index);
     void highlightTrackAndSeek(double time);
 
+    // Copy and paste (a clipboard shared by all MIDI lanes)
+    bool canCopy() const;
+    static bool canPaste();
+    void copySelection(bool cut);
+    void paste();
+
     trackedit::TrackId m_trackId = trackedit::INVALID_TRACK;
     TimelineContext* m_context = nullptr;
     QColor m_noteColor = QColor(80, 160, 255);
@@ -148,6 +168,8 @@ private:
     double m_dragDurationDelta = 0.0;
     double m_dragLoopEnd = 0.0;          //!< previewed end of the loop box being extended
     double m_dragRegionStart = 0.0;      //!< previewed start of the loop box being moved
+    double m_dragTrimStart = 0.0;        //!< previewed edges of the loop box being trimmed
+    double m_dragTrimEnd = 0.0;
     miditrack::MidiRegion m_dragFades;   //!< previewed fades of the loop box being edited
     int m_dragCurvePoint = -1;
     bool m_dragCurveFadeIn = true;
@@ -167,6 +189,7 @@ private:
     //! "Double-click to add a note" hint after the mouse rests on empty space
     QTimer m_hintTimer;
     QPointF m_hoverPos;
+    bool m_hovered = false;              //!< the mouse is over the lane (paste goes there)
     bool m_showHint = false;
 };
 }

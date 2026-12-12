@@ -10,6 +10,8 @@
 #include <filesystem>
 #include <fstream>
 
+#include "framework/global/io/path.h"
+#include "framework/global/log.h"
 #include "framework/global/translation.h"
 
 #include "au3-note-track/NoteTrack.h"
@@ -127,7 +129,11 @@ MidiRegions Au3MidiTrackNotes::readRegions(const NoteTrack& track)
 {
     MidiRegions result;
     for (const auto& r : MidiLoopRegions::Get(track).regions) {
-        result.push_back({ r.start, r.end, r.loopLength, r.fadeIn, r.fadeOut, r.fadeInCurve, r.fadeOutCurve });
+        MidiRegion region { r.start, r.end, r.loopLength, r.fadeIn, r.fadeOut, r.fadeInCurve, r.fadeOutCurve, r.name, {} };
+        for (const auto& c : r.effectCurves) {
+            region.effectCurves.push_back({ c.id, c.points });
+        }
+        result.push_back(std::move(region));
     }
     return result;
 }
@@ -137,7 +143,11 @@ void Au3MidiTrackNotes::writeRegions(NoteTrack& track, const MidiRegions& region
     auto& stored = MidiLoopRegions::Get(track).regions;
     stored.clear();
     for (const MidiRegion& r : regions) {
-        stored.push_back({ r.start, r.end, r.loopLength, r.fadeIn, r.fadeOut, r.fadeInCurve, r.fadeOutCurve });
+        MidiLoopRegions::Region region { r.start, r.end, r.loopLength, r.fadeIn, r.fadeOut, r.fadeInCurve, r.fadeOutCurve, r.name, {} };
+        for (const auto& c : r.effectCurves) {
+            region.effectCurves.push_back({ c.id, c.points });
+        }
+        stored.push_back(std::move(region));
     }
 }
 
@@ -249,7 +259,9 @@ muse::Ret Au3MidiTrackNotes::loadMidiFile(trackedit::TrackId trackId, const muse
     }
     const double loop = wholeBars(length, beatGrid());
     writeNotes(*track, notes);
-    writeRegions(*track, { MidiRegion { 0.0, loop, loop } });
+    MidiRegion region { 0.0, loop, loop };
+    region.name = muse::io::completeBasename(path).toStdString();
+    writeRegions(*track, { region });
 
     commit(trackId, muse::trc("miditrack", "Loaded MIDI file"),
            //: Undo history entry name; shown after Undo and Redo in the Edit menu
@@ -257,7 +269,16 @@ muse::Ret Au3MidiTrackNotes::loadMidiFile(trackedit::TrackId trackId, const muse
     return muse::make_ok();
 }
 
-muse::Ret Au3MidiTrackNotes::insertMidiFile(trackedit::TrackId trackId, const muse::io::path_t& path, double atTime, int transpose)
+MidiNotes Au3MidiTrackNotes::patternNotes(const muse::io::path_t& path, int transpose, double& loopSeconds, muse::Ret& ret) const
+{
+    double length = 0.0;
+    MidiNotes notes = midiFileNotes(path, transpose, length, ret);
+    loopSeconds = ret ? wholeBars(length, beatGrid()) : 0.0;
+    return notes;
+}
+
+muse::Ret Au3MidiTrackNotes::insertMidiFile(trackedit::TrackId trackId, const muse::io::path_t& path, double atTime, int transpose,
+                                            const std::string& name)
 {
     NoteTrack* track = findNoteTrack(trackId);
     if (!track) {
@@ -281,7 +302,9 @@ muse::Ret Au3MidiTrackNotes::insertMidiFile(trackedit::TrackId trackId, const mu
     }
     std::stable_sort(notes.begin(), notes.end(), noteLess);
     MidiRegions regions = readRegions(*track);
-    regions.push_back({ start, start + loop, loop });
+    MidiRegion region { start, start + loop, loop };
+    region.name = name.empty() ? muse::io::completeBasename(path).toStdString() : name;
+    regions.push_back(region);
     std::sort(regions.begin(), regions.end(), [](const MidiRegion& a, const MidiRegion& b) { return a.start < b.start; });
 
     writeNotes(*track, notes);
@@ -307,7 +330,10 @@ void Au3MidiTrackNotes::addRecordedNotes(trackedit::TrackId trackId, const MidiN
     notes.insert(notes.end(), recorded.begin(), recorded.end());
     std::stable_sort(notes.begin(), notes.end(), noteLess);
     MidiRegions regions = readRegions(*track);
-    regions.push_back({ start, end, end - start });
+    MidiRegion region { start, end, end - start };
+    //: Name of a MIDI loop box made by recording (shown in its right-click menu)
+    region.name = muse::trc("miditrack", "Recording");
+    regions.push_back(region);
     std::sort(regions.begin(), regions.end(), [](const MidiRegion& a, const MidiRegion& b) { return a.start < b.start; });
 
     writeNotes(*track, notes);
@@ -335,6 +361,47 @@ void Au3MidiTrackNotes::setRegionEnd(trackedit::TrackId trackId, size_t regionIn
     commit(trackId, muse::trc("miditrack", "Extended MIDI loop"),
            //: Undo history entry name; shown after Undo and Redo in the Edit menu
            muse::trc("miditrack", "Extend loop"));
+}
+
+void Au3MidiTrackNotes::addRegion(trackedit::TrackId trackId, const MidiRegion& region, const MidiNotes& added)
+{
+    NoteTrack* track = findNoteTrack(trackId);
+    if (!track || region.end <= region.start) {
+        return;
+    }
+    MidiNotes notes = readNotes(*track);
+    for (const MidiNote& n : added) {
+        notes.push_back(clampNote(n));
+    }
+    std::stable_sort(notes.begin(), notes.end(), noteLess);
+    MidiRegions regions = readRegions(*track);
+    regions.push_back(region);
+    std::sort(regions.begin(), regions.end(), [](const MidiRegion& a, const MidiRegion& b) { return a.start < b.start; });
+    writeNotes(*track, notes);
+    writeRegions(*track, regions);
+    commit(trackId, muse::trc("miditrack", "Pasted MIDI pattern"),
+           //: Undo history entry name; shown after Undo and Redo in the Edit menu
+           muse::trc("miditrack", "Paste pattern"));
+}
+
+void Au3MidiTrackNotes::trimRegion(trackedit::TrackId trackId, size_t regionIndex, double newStart, double newEnd)
+{
+    NoteTrack* track = findNoteTrack(trackId);
+    if (!track) {
+        return;
+    }
+    MidiRegions regions = readRegions(*track);
+    if (regionIndex >= regions.size()
+        || (std::abs(regions[regionIndex].start - newStart) < 1e-6 && std::abs(regions[regionIndex].end - newEnd) < 1e-6)) {
+        return;
+    }
+    const MidiNotes notes = au::miditrack::trimRegion(readNotes(*track), regions[regionIndex], newStart, newEnd);
+    std::sort(regions.begin(), regions.end(), [](const MidiRegion& a, const MidiRegion& b) { return a.start < b.start; });
+    writeNotes(*track, notes);
+    writeRegions(*track, regions);
+    commit(trackId, muse::trc("miditrack", "Trimmed MIDI loop"),
+           //: Undo history entry name; shown after Undo and Redo in the Edit menu
+           muse::trc("miditrack", "Trim loop"));
 }
 
 void Au3MidiTrackNotes::moveRegion(trackedit::TrackId trackId, size_t regionIndex, double newStart)
@@ -415,6 +482,23 @@ void Au3MidiTrackNotes::addNote(trackedit::TrackId trackId, const MidiNote& note
            muse::trc("miditrack", "Add note"));
 }
 
+void Au3MidiTrackNotes::addNotes(trackedit::TrackId trackId, const MidiNotes& added)
+{
+    NoteTrack* track = findNoteTrack(trackId);
+    if (!track || added.empty()) {
+        return;
+    }
+    MidiNotes notes = readNotes(*track);
+    for (const MidiNote& n : added) {
+        notes.push_back(clampNote(n));
+    }
+    std::stable_sort(notes.begin(), notes.end(), noteLess);
+    writeNotes(*track, notes);
+    commit(trackId, muse::trc("miditrack", "Pasted notes"),
+           //: Undo history entry name; shown after Undo and Redo in the Edit menu
+           muse::trc("miditrack", "Paste notes"));
+}
+
 void Au3MidiTrackNotes::updateNotes(trackedit::TrackId trackId, const std::vector<size_t>& indices, const MidiNotes& updated)
 {
     NoteTrack* track = findNoteTrack(trackId);
@@ -456,6 +540,33 @@ void Au3MidiTrackNotes::deleteNotes(trackedit::TrackId trackId, const std::vecto
            muse::trc("miditrack", "Delete notes"));
 }
 
+void Au3MidiTrackNotes::quantize(trackedit::TrackId trackId, int regionIndex, const QuantizeSettings& settings)
+{
+    NoteTrack* track = findNoteTrack(trackId);
+    if (!track) {
+        return;
+    }
+    // The track's own tempo when it has one (unlinked), else the project's
+    const double ownTempo = trackMusic(trackId).tempo;
+    const double tempo = ownTempo > 0.0 ? ownTempo : beatGrid().tempo;
+    const double wholeNote = 240.0 / std::max(1.0, tempo);
+
+    const MidiNotes notes = readNotes(*track);
+    const MidiNotes quantized = quantizeTrackNotes(notes, readRegions(*track), regionIndex, settings, wholeNote);
+    const bool same = quantized.size() == notes.size()
+                      && std::equal(quantized.begin(), quantized.end(), notes.begin(), [](const MidiNote& a, const MidiNote& b) {
+        return std::abs(a.startTime - b.startTime) < 1e-9 && std::abs(a.duration - b.duration) < 1e-9 && a.pitch == b.pitch
+               && a.velocity == b.velocity;
+    });
+    if (same) {
+        return;
+    }
+    writeNotes(*track, quantized);
+    commit(trackId, muse::trc("miditrack", "Quantized notes"),
+           //: Undo history entry name; shown after Undo and Redo in the Edit menu
+           muse::trc("miditrack", "Quantize"));
+}
+
 // ---- sound
 
 MidiTrackSoundInfo Au3MidiTrackNotes::trackSound(trackedit::TrackId trackId) const
@@ -465,16 +576,22 @@ MidiTrackSoundInfo Au3MidiTrackNotes::trackSound(trackedit::TrackId trackId) con
         return {};
     }
     const MidiTrackSound& sound = MidiTrackSound::Get(*track);
-    return { sound.soundFont, sound.bank, sound.program };
+    return { sound.soundFont, sound.bank, sound.program, sound.chosen };
 }
 
 void Au3MidiTrackNotes::setTrackSound(trackedit::TrackId trackId, const MidiTrackSoundInfo& info)
 {
     NoteTrack* track = findNoteTrack(trackId);
-    if (!track || trackSound(trackId) == info) {
+    if (!track) {
         return;
     }
     MidiTrackSound& sound = MidiTrackSound::Get(*track);
+    if (trackSound(trackId) == info) {
+        // Same sound picked again: only remember that the user chose it (not an undo step)
+        sound.chosen = sound.chosen || info.chosen;
+        return;
+    }
+    sound.chosen = info.chosen;
     sound.soundFont = info.soundFont;
     sound.bank = info.bank;
     sound.program = info.program;
@@ -602,12 +719,14 @@ void Au3MidiTrackNotes::setTrackKey(trackedit::TrackId trackId, int tonic, bool 
     if (m.trackTonic == tonic && m.trackMinor == minor) {
         return;
     }
-    // From the track's key (or the project's, or C) to the new key (or back to the project's)
+    // From the track's key (or the project's, or C major) to the new key (or back to the project's),
+    // by relative major, as patterns are put into a key
     const auto project = globalContext() ? globalContext()->currentTrackeditProject() : nullptr;
     const trackedit::MusicalKey projectKey = project ? project->musicalKey() : trackedit::MusicalKey {};
-    const int from = m.trackTonic >= 0 ? m.trackTonic : (projectKey.tonic >= 0 ? projectKey.tonic : 0);
-    const int to = tonic >= 0 ? tonic : (projectKey.tonic >= 0 ? projectKey.tonic : 0);
-    const int semitones = keyChangeSemitones(from, to);
+    const bool fromOwn = m.trackTonic >= 0;
+    const bool toOwn = tonic >= 0;
+    const int semitones = keyMoveSemitones(fromOwn ? m.trackTonic : projectKey.tonic, fromOwn ? m.trackMinor : projectKey.minor,
+                                           toOwn ? tonic : projectKey.tonic, toOwn ? minor : projectKey.minor);
     if (semitones != 0 && !MidiTrackSound::Get(*track).isDrums()) {
         writeNotes(*track, transposeNotes(readNotes(*track), semitones));
     }
@@ -697,11 +816,21 @@ void Au3MidiTrackNotes::subscribeToProjectEdits()
 
 void Au3MidiTrackNotes::followKeyChange(const trackedit::MusicalKey& oldKey, const trackedit::MusicalKey& newKey)
 {
-    const int semitones = keyChangeSemitones(oldKey.tonic, newKey.tonic);
-    const auto project = globalContext() ? globalContext()->currentTrackeditProject() : nullptr;
-    if (semitones == 0 || !project) {
+    // Choosing a key for a project that had none (or clearing it) only names the key: nothing moves.
+    // (Patterns added to a project with no key set it to C major, so they move with later changes.)
+    if (!oldKey.isSet() || !newKey.isSet()) {
         return;
     }
+    shiftFollowingTracks(keyMoveSemitones(oldKey.tonic, oldKey.minor, newKey.tonic, newKey.minor), true);
+}
+
+bool Au3MidiTrackNotes::shiftFollowingTracks(int semitones, bool audio)
+{
+    const auto project = globalContext() ? globalContext()->currentTrackeditProject() : nullptr;
+    if (semitones == 0 || !project) {
+        return false;
+    }
+    bool moved = false;
     for (const trackedit::Track& t : project->trackList()) {
         if (trackLocks(t.id).key) {
             continue;
@@ -711,18 +840,88 @@ void Au3MidiTrackNotes::followKeyChange(const trackedit::MusicalKey& oldKey, con
             if (!track || MidiTrackSound::Get(*track).isDrums()) {
                 continue; // drum notes are instruments, not pitches
             }
-            writeNotes(*track, transposeNotes(readNotes(*track), semitones));
+            const MidiNotes notes = readNotes(*track);
+            if (!canTranspose(notes, semitones)) {
+                LOGW() << "MIDI track " << t.id << " not transposed by " << semitones << ": notes would leave the MIDI range";
+                continue;
+            }
+            writeNotes(*track, transposeNotes(notes, semitones));
             TrackMusicLocks& m = TrackMusicLocks::Get(*track);
             m.trackTonic = shiftTonic(m.trackTonic, semitones); // its own key moves along
             m_notesChanged.send(t.id);
             m_trackLocksChanged.send(t.id);
-        } else if ((t.type == trackedit::TrackType::Mono || t.type == trackedit::TrackType::Stereo) && trackeditInteraction()) {
+            moved = true;
+        } else if (audio && (t.type == trackedit::TrackType::Mono || t.type == trackedit::TrackType::Stereo)
+                   && trackeditInteraction()) {
             // Audio follows through the clips' pitch shift (in cents)
             for (const trackedit::Clip& clip : project->clipList(t.id)) {
                 trackeditInteraction()->changeClipPitch(clip.key, clip.pitch + semitones * 100);
+                moved = true;
             }
         }
     }
+    return moved;
+}
+
+bool Au3MidiTrackNotes::transposeTrack(trackedit::TrackId trackId, int semitones)
+{
+    NoteTrack* track = findNoteTrack(trackId);
+    if (!track || semitones == 0 || MidiTrackSound::Get(*track).isDrums()) {
+        return false;
+    }
+    const MidiNotes notes = readNotes(*track);
+    if (!canTranspose(notes, semitones)) {
+        return false;
+    }
+    writeNotes(*track, transposeNotes(notes, semitones));
+
+    // Not whole octaves: the track is now in another key (its own; a key from the project becomes its own)
+    if (semitones % 12 != 0) {
+        TrackMusicLocks& m = TrackMusicLocks::Get(*track);
+        const auto project = globalContext() ? globalContext()->currentTrackeditProject() : nullptr;
+        const trackedit::MusicalKey projectKey = project ? project->musicalKey() : trackedit::MusicalKey {};
+        if (m.trackTonic >= 0) {
+            m.trackTonic = shiftTonic(m.trackTonic, semitones);
+        } else if (projectKey.isSet()) {
+            m.trackTonic = shiftTonic(projectKey.tonic, semitones);
+            m.trackMinor = projectKey.minor;
+        }
+        m_trackLocksChanged.send(trackId);
+    }
+
+    const std::string name = semitones == 12 ? muse::trc("miditrack", "Track octave up")
+                             : semitones == -12 ? muse::trc("miditrack", "Track octave down")
+                             : muse::trc("miditrack", "Transposed track");
+    commit(trackId, name,
+           //: Undo history entry name; shown after Undo and Redo in the Edit menu
+           muse::trc("miditrack", "Transpose"));
+    return true;
+}
+
+bool Au3MidiTrackNotes::transposeProject(int semitones)
+{
+    const auto project = globalContext() ? globalContext()->currentTrackeditProject() : nullptr;
+    if (!project || semitones == 0) {
+        return false;
+    }
+    if (semitones % 12 != 0 && project->musicalKey().isSet()) {
+        // A new key: tracks (MIDI and audio) follow it and it's one undo step ("Key changed")
+        trackedit::MusicalKey key = project->musicalKey();
+        key.tonic = shiftTonic(key.tonic, semitones);
+        project->setMusicalKey(key);
+        return true;
+    }
+    // Whole octaves (MIDI only: an audio octave shift sounds wrong), or no project key
+    if (!shiftFollowingTracks(semitones, semitones % 12 != 0)) {
+        return false;
+    }
+    const std::string name = semitones == 12 ? muse::trc("miditrack", "Project octave up")
+                             : semitones == -12 ? muse::trc("miditrack", "Project octave down")
+                             : muse::trc("miditrack", "Transposed project");
+    projectHistory()->pushHistoryState(name,
+                                       //: Undo history entry name; shown after Undo and Redo in the Edit menu
+                                       muse::trc("miditrack", "Transpose"));
+    return true;
 }
 
 void Au3MidiTrackNotes::followTempoChange(double oldTempo, double newTempo, bool stretch)

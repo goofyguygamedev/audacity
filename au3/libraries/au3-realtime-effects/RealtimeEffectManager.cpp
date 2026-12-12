@@ -11,7 +11,9 @@
 #include "RealtimeEffectState.h"
 #include "au3-channel/Channel.h"
 
+#include <algorithm>
 #include <memory>
+#include <vector>
 #include "au3-project/Project.h"
 
 #include <atomic>
@@ -122,7 +124,7 @@ void RealtimeEffectManager::ProcessStart(bool suspended)
 size_t RealtimeEffectManager::Process(bool suspended,
                                       const ChannelGroup* group,
                                       float* const* buffers, float* const* scratch, float* const dummy,
-                                      unsigned nBuffers, size_t numSamples)
+                                      unsigned nBuffers, size_t numSamples, const double* times)
 {
     // Can be suspended because of the audio stream being paused or because
     // effects have been suspended, so allow the samples to pass as-is.
@@ -151,6 +153,45 @@ size_t RealtimeEffectManager::Process(bool suspended,
     VisitGroup(group,
                [&](RealtimeEffectState& state, bool)
     {
+        // daw/main: effect curves. Keep the input, then mix the output back towards it by the curve's amount.
+        // This runs in the buffer-filling thread (not the device callback), which may allocate.
+        std::shared_ptr<const EffectCurveSchedule> curve;
+        if (state.IsCurveDriven()) {
+            curve = state.GetCurveSchedule();
+            thread_local std::vector<std::vector<float> > dryBuffers;
+            if (dryBuffers.size() < nBuffers) {
+                dryBuffers.resize(nBuffers);
+            }
+            for (unsigned i = 0; i < nBuffers; ++i) {
+                dryBuffers[i].assign(ibuf[i], ibuf[i] + numSamples);
+            }
+            const size_t discardable = std::min(state.Process(group, nBuffers, ibuf, obuf, dummy, numSamples), numSamples);
+            const auto dry = static_cast<const float**>(alloca(nBuffers * sizeof(float*)));
+            for (unsigned i = 0; i < nBuffers; ++i) {
+                // Latency is compensated by dropping the first outputs: what is left lines up with the input's start
+                dry[i] = dryBuffers[i].data();
+                obuf[i] += discardable;
+            }
+            const size_t remaining = numSamples - discardable;
+            if (curve && times) {
+                curve->Blend(dry, obuf, nBuffers, times + totalDiscardable, remaining);
+            } else {
+                // No curve here, or no times to read it at: dry
+                for (unsigned i = 0; i < nBuffers; ++i) {
+                    std::copy_n(dry[i], remaining, obuf[i]);
+                }
+            }
+            for (unsigned i = 0; i < nBuffers; ++i) {
+                ibuf[i] += discardable;
+            }
+            numSamples -= discardable;
+            totalDiscardable += discardable;
+            for (auto i = 0; i < nBuffers; ++i) {
+                std::swap(ibuf[i], obuf[i]);
+            }
+            called++;
+            return;
+        }
         const size_t discardable = std::min(state.Process(group, nBuffers, ibuf, obuf, dummy, numSamples), numSamples);
         for (unsigned int i = 0; i < nBuffers; i++) {
             ibuf[i] += discardable;

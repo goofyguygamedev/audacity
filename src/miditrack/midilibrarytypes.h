@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include <initializer_list>
 #include <string>
 #include <utility>
 #include <vector>
@@ -176,6 +177,112 @@ inline void sortPatterns(std::vector<MidiPattern>& patterns)
         }
         return toLower(a.path) < toLower(b.path);
     });
+}
+
+//! daw/main: the General MIDI sound a pattern is previewed with when its track has no sound picked
+struct PatternPreviewSound {
+    int bank = 0;    //!< 128 = drum kits
+    int program = 0;
+};
+
+//! Drums on a drum kit, bass on a bass, chords and melodies on a piano, with a few genre
+//! flavours (synths for electronic genres, guitars for rock and country, strings for cinematic…).
+//! A preset missing from the SoundFont falls back to the bank's first one when it plays.
+inline PatternPreviewSound patternPreviewSound(const MidiPattern& pattern)
+{
+    const std::string genre = toLower(pattern.category);
+    const auto genreIs = [&genre](std::initializer_list<const char*> names) {
+        for (const char* name : names) {
+            if (genre.find(name) != std::string::npos) {
+                return true;
+            }
+        }
+        return false;
+    };
+    const bool electronic = genreIs({ "house", "edm", "techno", "drum & bass", "synthwave", "trap" });
+    const bool chiptune = genreIs({ "video game", "chiptune" });
+
+    if (isDrumPattern(pattern)) {
+        // GM2 / GS kits: 0 Standard, 16 Power, 25 TR-808, 32 Jazz, 40 Brush
+        if (electronic || genreIs({ "hip-hop", "lo-fi" })) {
+            return { 128, 25 };
+        }
+        if (genreIs({ "jazz" })) {
+            return { 128, 40 };
+        }
+        if (genreIs({ "rock", "metal" })) {
+            return { 128, 16 };
+        }
+        return { 128, 0 };
+    }
+
+    const std::string kind = toLower(pattern.kind);
+    if (kind == "bass") {
+        if (electronic || chiptune || genreIs({ "hip-hop", "afrobeats" })) {
+            return { 0, 38 };  // Synth Bass 1
+        }
+        if (genreIs({ "jazz", "blues", "folk", "country", "classical", "ambient" })) {
+            return { 0, 32 };  // Acoustic Bass
+        }
+        if (genreIs({ "rock", "metal" })) {
+            return { 0, 34 };  // Picked Bass
+        }
+        return { 0, 33 };      // Fingered Bass
+    }
+
+    if (chiptune) {
+        return { 0, 80 };      // Square Lead
+    }
+    if (kind == "chords") {
+        if (electronic) {
+            return { 0, 90 };  // Polysynth
+        }
+        if (genreIs({ "metal" })) {
+            return { 0, 30 };  // Distortion Guitar
+        }
+        if (genreIs({ "rock" })) {
+            return { 0, 29 };  // Overdriven Guitar
+        }
+        if (genreIs({ "country", "folk" })) {
+            return { 0, 25 };  // Steel-string Guitar
+        }
+        if (genreIs({ "gospel", "reggae" })) {
+            return { 0, 16 };  // Drawbar Organ
+        }
+        if (genreIs({ "jazz", "lo-fi", "r&b", "funk" })) {
+            return { 0, 4 };   // Electric Piano 1
+        }
+        if (genreIs({ "ambient" })) {
+            return { 0, 48 };  // Strings
+        }
+        return { 0, 0 };       // Acoustic Grand Piano
+    }
+    if (kind == "arpeggios") {
+        if (electronic) {
+            return { 0, 81 };  // Saw Lead
+        }
+        if (genreIs({ "ambient", "classical" })) {
+            return { 0, 46 };  // Harp
+        }
+        return { 0, 0 };
+    }
+    // Melodies and anything else
+    if (electronic) {
+        return { 0, 81 };      // Saw Lead
+    }
+    if (genreIs({ "folk" })) {
+        return { 0, 73 };      // Flute
+    }
+    if (genreIs({ "jazz", "blues" })) {
+        return { 0, 66 };      // Tenor Sax
+    }
+    if (genreIs({ "country", "rock", "metal" })) {
+        return { 0, 27 };      // Clean Electric Guitar
+    }
+    if (genreIs({ "ambient" })) {
+        return { 0, 48 };      // Strings
+    }
+    return { 0, 0 };
 }
 
 struct PatternGroup {

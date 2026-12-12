@@ -8,6 +8,7 @@
         <file>qml/Audacity/ProjectScene/tracksitemsview/ItemsSelection.qml</file>
         <file>qml/Audacity/ProjectScene/tracksitemsview/TrackLabelsContainer.qml</file>
         <file>qml/Audacity/ProjectScene/tracksitemsview/TrackMidiContainer.qml</file>
+        <file>qml/Audacity/ProjectScene/tracksitemsview/EffectCurvesLayer.qml</file>
         <file>qml/Audacity/ProjectScene/tracksitemsview/TrackItemsContainer.qml</file>
         <file>qml/Audacity/ProjectScene/tracksitemsview/LabelItem.qml</file>
         <file>qml/Audacity/ProjectScene/tracksitemsview/LabelHeader.qml</file>
@@ -86,5 +87,9 @@
         <file>qml/Audacity/ProjectScene/tracksitemsview/labeleditor/LabelEditorTopPanel.qml</file>
         <file>qml/Audacity/ProjectScene/tracksitemsview/labeleditor/LabelEditorLabelsTableView.qml</file>
         <file>qml/Audacity/ProjectScene/tracksitemsview/labeleditor/AddNewLabelTrackDialog.qml</file>
+        <file>qml/Audacity/ProjectScene/sampler/SampleToInstrumentDialog.qml</file>
+        <file>qml/Audacity/ProjectScene/sampler/SampleRangeView.qml</file>
+        <file>qml/Audacity/ProjectScene/sampler/PreviewKeyboard.qml</file>
+        <file>qml/Audacity/ProjectScene/sampler/SampledInstrumentsDialog.qml</file>
     </qresource>
 </RCC>

@@ -274,6 +274,8 @@ public:
     metronome::Metronome mMetronome;
     //! Mono click samples, FIFO indexed like the master *input*; consumed one-to-one with master output
     std::vector<float> mMetronomeBuffer;
+    //! daw/main: effect curves. The timeline time of each frame produced by one ProcessPlaybackSlices call
+    std::vector<double> mSliceFrameTimes;
     // Written by the main thread (AudioIO::SetMetronome), read by the producer thread:
     std::atomic<bool> mMetronomeEnabled{ false };
     std::atomic<double> mMetronomeTempo{ 120.0 };

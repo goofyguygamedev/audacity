@@ -57,6 +57,8 @@
 #include "gate/gateviewmodel.h"
 #include "orbit/orbiteffect.h"
 #include "orbit/orbitviewmodel.h"
+#include "modulation/modulationeffects.h"
+#include "modulation/modulationviewmodels.h"
 #include "basstreble/basstrebleeffect.h"
 #include "basstreble/basstrebleviewmodel.h"
 #include "paulstretch/paulstretcheffect.h"
@@ -123,6 +125,11 @@ void BuiltinCollectionLoader::preInit()
     static BuiltinEffectsModule::Registration< EnvelopeFilterEffect > regEnvelopeFilter;
     static BuiltinEffectsModule::Registration< GateEffect > regGate;
     static BuiltinEffectsModule::Registration< OrbitEffect > regOrbit;
+    static BuiltinEffectsModule::Registration< TremoloEffect > regTremolo;
+    static BuiltinEffectsModule::Registration< AutoPanEffect > regAutoPan;
+    static BuiltinEffectsModule::Registration< VibratoEffect > regVibrato;
+    static BuiltinEffectsModule::Registration< FlangerEffect > regFlanger;
+    static BuiltinEffectsModule::Registration< ChorusEffect > regChorus;
     static BuiltinEffectsModule::Registration< BassTrebleEffect > regBassTreble;
     static BuiltinEffectsModule::Registration< PaulstretchEffect > regPaulstretch;
     static BuiltinEffectsModule::Registration< SilenceGenerator > regSilence;
@@ -203,6 +210,16 @@ void BuiltinCollectionLoader::init()
     regView(GateEffect::Symbol, u"qrc:/gate/GateView.qml");
     REGISTER_AUDACITY_EFFECTS_SINGLETON_TYPE(OrbitViewModelFactory);
     regView(OrbitEffect::Symbol, u"qrc:/orbit/OrbitView.qml");
+    REGISTER_AUDACITY_EFFECTS_SINGLETON_TYPE(TremoloViewModelFactory);
+    regView(TremoloEffect::Symbol, u"qrc:/modulation/TremoloView.qml");
+    REGISTER_AUDACITY_EFFECTS_SINGLETON_TYPE(AutoPanViewModelFactory);
+    regView(AutoPanEffect::Symbol, u"qrc:/modulation/AutoPanView.qml");
+    REGISTER_AUDACITY_EFFECTS_SINGLETON_TYPE(VibratoViewModelFactory);
+    regView(VibratoEffect::Symbol, u"qrc:/modulation/VibratoView.qml");
+    REGISTER_AUDACITY_EFFECTS_SINGLETON_TYPE(FlangerViewModelFactory);
+    regView(FlangerEffect::Symbol, u"qrc:/modulation/FlangerView.qml");
+    REGISTER_AUDACITY_EFFECTS_SINGLETON_TYPE(ChorusViewModelFactory);
+    regView(ChorusEffect::Symbol, u"qrc:/modulation/ChorusView.qml");
 
     REGISTER_AUDACITY_EFFECTS_SINGLETON_TYPE(BassTrebleViewModelFactory);
     regView(BassTrebleEffect::Symbol, u"qrc:/basstreble/BassTrebleView.qml");

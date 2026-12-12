@@ -20,6 +20,7 @@ constexpr auto BankAttr = "daw_bank";
 constexpr auto ProgramAttr = "daw_program";
 constexpr auto VolumeAttr = "daw_volume";
 constexpr auto PanAttr = "daw_pan";
+constexpr auto ChosenAttr = "daw_sound_chosen";
 }
 
 MidiTrackSound& MidiTrackSound::Get(Track& track)
@@ -44,6 +45,7 @@ void MidiTrackSound::CopyTo(Track& track) const
     other.program = program.load();
     other.volume = volume.load();
     other.pan = pan.load();
+    other.chosen = chosen;
 }
 
 void MidiTrackSound::Reparent(const std::shared_ptr<Track>&)
@@ -60,6 +62,9 @@ void MidiTrackSound::WriteXMLAttributes(XMLWriter& writer) const
     writer.WriteAttr(ProgramAttr, program.load());
     writer.WriteAttr(VolumeAttr, static_cast<double>(volume.load()));
     writer.WriteAttr(PanAttr, static_cast<double>(pan.load()));
+    if (chosen) {
+        writer.WriteAttr(ChosenAttr, true);
+    }
 }
 
 bool MidiTrackSound::HandleXMLAttribute(const std::string_view& attr, const XMLAttributeValueView& valueView)
@@ -71,6 +76,11 @@ bool MidiTrackSound::HandleXMLAttribute(const std::string_view& attr, const XMLA
     }
     if (attr == BankAttr && valueView.TryGet(n)) {
         bank = (n >= 0 && n <= 128) ? n : 0;
+        return true;
+    }
+    bool b = false;
+    if (attr == ChosenAttr && valueView.TryGet(b)) {
+        chosen = b;
         return true;
     }
     if (attr == ProgramAttr && valueView.TryGet(n)) {

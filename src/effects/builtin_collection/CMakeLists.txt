@@ -224,6 +224,15 @@ set(MODULE_SRC
     ${CMAKE_CURRENT_LIST_DIR}/orbit/orbiteffect.h
     ${CMAKE_CURRENT_LIST_DIR}/orbit/orbitviewmodel.cpp
     ${CMAKE_CURRENT_LIST_DIR}/orbit/orbitviewmodel.h
+
+    # daw/main: Tremolo, Auto Pan, Vibrato, Flanger, Chorus
+    ${CMAKE_CURRENT_LIST_DIR}/common/stereorealtimeeffect.h
+    ${CMAKE_CURRENT_LIST_DIR}/modulation/modulationdsp.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/modulation/modulationdsp.h
+    ${CMAKE_CURRENT_LIST_DIR}/modulation/modulationeffects.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/modulation/modulationeffects.h
+    ${CMAKE_CURRENT_LIST_DIR}/modulation/modulationviewmodels.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/modulation/modulationviewmodels.h
     )
 
 # Note: NOTE_TRACK_API would only be needed with USE_MIDI, which AU4 does not enable.
