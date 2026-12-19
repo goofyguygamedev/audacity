@@ -73,6 +73,7 @@ time warp info and AudioIOListener and whether the playback is looped.
 #include <math.h>
 #include <stdlib.h>
 #include <algorithm>
+#include <cmath>
 #include <numeric>
 #include <optional>
 
@@ -1039,6 +1040,11 @@ int AudioIO::StartTransport(const TransportSequences& sequences,
 
     mSeek    = 0;
     mLastRecordingOffset = 0;
+    // daw/main: ring-out tail
+    mTailFrom = options.tailFrom;
+    mTailSilentSince = -1.0;
+    mTailLastTime = t0;
+    mTailStopTime.store(-1.0, std::memory_order_relaxed);
     mCaptureSequences = sequences.captureSequences;
     mPlaybackSequences = sequences.playbackSequences;
     mPlaybackTracks = {
@@ -2410,6 +2416,11 @@ bool AudioIO::ProcessPlaybackSlices(
         return progress;
     }
 
+    // daw/main: ring-out tail. Judged after the master effects, before the click is mixed in.
+    if (mTailFrom >= 0.0) {
+        UpdatePlaybackTail(masterBufferOffset, samplesAvailable);
+    }
+
     // daw/main: metronome. Mix after the master effects so they don't color the click.
     // Master output frame n corresponds to master input frame n (latency is compensated by
     // discarding masterBufferOffset frames), so consume the click FIFO one-to-one with output.
@@ -3647,6 +3658,41 @@ int AudioIoCallback::CallbackDoSeek()
     return paContinue;
 }
 
+void AudioIoCallback::UpdatePlaybackTail(size_t offset, size_t frames)
+{
+    // Producer thread. The time of the newest frame given to the mixers; the master output lags
+    // it by the effects' latency, which is small next to the silence hold.
+    const double now = mPlaybackSchedule.mTimeQueue.GetLastTime();
+    if (now < mTailLastTime) {
+        // A seek back: start judging again
+        mTailSilentSince = -1.0;
+        mTailStopTime.store(-1.0, std::memory_order_relaxed);
+    }
+    mTailLastTime = now;
+    if (now <= mTailFrom || mTailStopTime.load(std::memory_order_relaxed) >= 0.0) {
+        return;
+    }
+
+    float peak = 0.0f;
+    for (const auto& buffer : mMasterBuffers) {
+        const size_t end = std::min(buffer.size(), offset + frames);
+        for (size_t i = offset; i < end; ++i) {
+            peak = std::max(peak, std::abs(buffer[i]));
+        }
+    }
+    if (peak >= TailSilenceLevel) {
+        mTailSilentSince = -1.0;
+        return;
+    }
+    if (mTailSilentSince < 0.0) {
+        const double batchStart = mRate > 0.0 ? now - frames / mRate : now;
+        mTailSilentSince = std::max(mTailFrom, batchStart);
+    }
+    if (now - mTailSilentSince >= TailSilenceHold) {
+        mTailStopTime.store(now, std::memory_order_relaxed);
+    }
+}
+
 void AudioIoCallback::CallbackCheckCompletion(
     int& callbackReturn, unsigned long len)
 {
@@ -3656,6 +3702,11 @@ void AudioIoCallback::CallbackCheckCompletion(
 
     bool done
         =mPlaybackSchedule.GetPolicy().Done(mPlaybackSchedule, len);
+    if (!done) {
+        // daw/main: the ring-out tail has gone quiet; what is left in the buffers is silence
+        const double tailStop = mTailStopTime.load(std::memory_order_relaxed);
+        done = tailStop >= 0.0 && mPlaybackSchedule.GetSequenceTime() >= tailStop;
+    }
     if (!done) {
         return;
     }

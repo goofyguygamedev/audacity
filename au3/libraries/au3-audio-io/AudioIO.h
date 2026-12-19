@@ -283,6 +283,20 @@ public:
     std::atomic<int> mMetronomeLower{ 4 };
     std::atomic<float> mMetronomeGain{ 0.5f };
 
+    // daw/main: ring-out tail (AudioIOStartTransportOptions::tailFrom). Set before the stream
+    // starts, then producer-thread state:
+    double mTailFrom{ -1.0 };
+    double mTailSilentSince{ -1.0 };
+    double mTailLastTime{ 0.0 };
+    //! Written by the producer once the tail has gone quiet, read by the audio callback
+    std::atomic<double> mTailStopTime{ -1.0 };
+    //! Below this peak the output counts as silent (-70 dBFS)
+    static constexpr float TailSilenceLevel = 3.16e-4f;
+    //! How long the output must stay silent; longer than the longest built-in echo (2 s), so a
+    //! slow delay isn't cut between its repeats
+    static constexpr double TailSilenceHold = 2.25;
+    void UpdatePlaybackTail(size_t offset, size_t frames);
+
     /*! Read by worker threads but unchanging during playback */
     RingBuffers mPlaybackBuffers;
     std::vector<Track> mPlaybackTracks;

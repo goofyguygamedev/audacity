@@ -25,6 +25,7 @@ struct LiveEffectChain::Stage {
     unsigned numIn = 0;
     unsigned numOut = 0;
     size_t blockSize = 512;
+    float amount = 1.0f;   // daw/main: < 1 mixes the output back towards the input (offline chains)
 
     // Settings hand-over without locks: the main thread fills `pending`; the audio thread moves it to
     // `active` and leaves the previous one in `garbage`, which the main thread frees later.
@@ -56,6 +57,43 @@ LiveEffectChain::LiveEffectChain(double sampleRate, size_t maxFrames)
 {
 }
 
+bool LiveEffectChain::AddStage(const std::shared_ptr<RealtimeEffectState>& state, const EffectSettings& settings, float amount)
+{
+    const EffectInstanceFactory* factory = state->GetEffect();
+    if (!factory) {
+        return false;
+    }
+    auto instance = factory->MakeInstance();
+    if (!instance) {
+        return false;
+    }
+    auto stage = std::make_unique<Stage>();
+    stage->source = state;
+    stage->amount = std::clamp(amount, 0.0f, 1.0f);
+    stage->active = std::make_unique<EffectSettings>(settings);
+    stage->numIn = instance->GetAudioInCount();
+    stage->numOut = instance->GetAudioOutCount();
+    if (stage->numIn == 0 || stage->numOut == 0 || stage->numIn > kMaxPorts || stage->numOut > kMaxPorts) {
+        return false;
+    }
+    instance->SetBlockSize(512);
+    if (!instance->RealtimeInitialize(*stage->active, mRate, mMaxFrames)) {
+        return false;
+    }
+    bool ok = true;
+    stage->instance = instance;
+    stage->ForEachProcessor([&](size_t, unsigned, unsigned) {
+        ok = ok && instance->RealtimeAddProcessor(*stage->active, nullptr, stage->numIn, static_cast<float>(mRate));
+    });
+    if (!ok) {
+        instance->RealtimeFinalize(*stage->active);
+        return false;
+    }
+    stage->blockSize = std::max<size_t>(1, instance->GetBlockSize());
+    mStages.push_back(std::move(stage));
+    return true;
+}
+
 std::shared_ptr<LiveEffectChain> LiveEffectChain::Build(const std::vector<std::shared_ptr<RealtimeEffectState> >& states,
                                                         double sampleRate, size_t maxFrames)
 {
@@ -65,42 +103,33 @@ std::shared_ptr<LiveEffectChain> LiveEffectChain::Build(const std::vector<std::s
         if (!state || state->IsCurveDriven()) {
             continue;
         }
-        const EffectInstanceFactory* factory = state->GetEffect();
         auto access = state->GetAccess();
-        if (!factory || !access) {
+        if (!access) {
             continue;
         }
-        auto instance = factory->MakeInstance();
-        if (!instance) {
-            continue;
-        }
-        auto stage = std::make_unique<Stage>();
-        stage->source = state;
-        stage->active = std::make_unique<EffectSettings>(access->Get());
-        stage->numIn = instance->GetAudioInCount();
-        stage->numOut = instance->GetAudioOutCount();
-        if (stage->numIn == 0 || stage->numOut == 0 || stage->numIn > kMaxPorts || stage->numOut > kMaxPorts) {
-            continue;
-        }
-        instance->SetBlockSize(512);
-        if (!instance->RealtimeInitialize(*stage->active, sampleRate, chain->mMaxFrames)) {
-            continue;
-        }
-        bool ok = true;
-        stage->instance = instance;
-        stage->ForEachProcessor([&](size_t, unsigned, unsigned) {
-            ok = ok && instance->RealtimeAddProcessor(*stage->active, nullptr, stage->numIn, static_cast<float>(sampleRate));
-        });
-        if (!ok) {
-            instance->RealtimeFinalize(*stage->active);
-            continue;
-        }
-        stage->blockSize = std::max<size_t>(1, instance->GetBlockSize());
-        chain->mStages.push_back(std::move(stage));
+        chain->AddStage(state, access->Get(), 1.0f);
     }
-    if (chain->mStages.empty()) {
-        // Still useful to callers comparing Sources(); the audio thread just passes the sound through
-        return chain;
+    // With no stages it is still useful to callers comparing Sources(); Process passes the sound through
+    return chain;
+}
+
+std::shared_ptr<LiveEffectChain> LiveEffectChain::BuildOffline(const std::vector<std::shared_ptr<RealtimeEffectState> >& states,
+                                                               const std::vector<float>& amounts, double sampleRate,
+                                                               size_t maxFrames)
+{
+    std::shared_ptr<LiveEffectChain> chain(new LiveEffectChain(sampleRate, maxFrames));
+    for (size_t i = 0; i < states.size(); ++i) {
+        const auto& state = states[i];
+        chain->mSources.push_back(state);
+        const float amount = i < amounts.size() ? amounts[i] : 1.0f;
+        if (!state || !(amount > 0.0f)) {
+            continue;
+        }
+        const EffectSettings& settings = state->GetSettings();
+        if (!settings.extra.GetActive()) {
+            continue; // bypassed
+        }
+        chain->AddStage(state, settings, amount);
     }
     return chain;
 }
@@ -199,6 +228,14 @@ void LiveEffectChain::Process(float* interleaved, size_t frames)
                 }
             });
             instance.RealtimeProcessEnd(settings);
+            if (stage->amount < 1.0f) {
+                const float a = stage->amount;
+                for (unsigned c = 0; c < kChannels; ++c) {
+                    for (size_t i = 0; i < n; ++i) {
+                        out[c][i] = in[c][i] + a * (out[c][i] - in[c][i]);
+                    }
+                }
+            }
             std::swap(in, out);
         }
 

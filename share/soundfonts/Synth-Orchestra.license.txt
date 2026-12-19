@@ -1,0 +1,8 @@
+Synth Orchestra (daw/main)
+
+Original, odd instrument sounds made entirely by synthesis
+(share/soundpacks/tools/build_synthorchestra.py); no recorded samples are used.
+
+To the extent possible under law, the authors have dedicated all copyright and related rights in these
+sounds to the public domain worldwide (Creative Commons CC0 1.0 Universal):
+https://creativecommons.org/publicdomain/zero/1.0/

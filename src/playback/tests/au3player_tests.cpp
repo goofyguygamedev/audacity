@@ -135,11 +135,13 @@ TEST_F(Au3PlayerTests, Play_WithActiveLoopRegion_CoversLoopRegionBounds)
     //! [GIVEN] An active loop region inside the track
     setLoopRegion(0.1, 0.2);
 
-    //! [THEN] The transport covers the loop region; the mixer runs to the project end
+    //! [THEN] The transport covers the loop region; the mixer runs to the project end; no ring-out tail
     EXPECT_CALL(*m_audioEngine, startTransport(_,
                                                DoubleNear(0.1, TIME_TOLERANCE),
                                                DoubleNear(0.2, TIME_TOLERANCE),
-                                               DoubleNear(TRACK_DURATION, TIME_TOLERANCE), _, _))
+                                               DoubleNear(TRACK_DURATION, TIME_TOLERANCE), _,
+                                               testing::Field(&audio::IAudioEngine::StartTransportOptions::tailFrom,
+                                                              testing::Lt(0.0))))
     .WillOnce(Return(1));
 
     //! [WHEN] Play
@@ -174,17 +176,21 @@ TEST_F(Au3PlayerTests, Play_WithExplicitStartTime_ForwardsStreamStartTime)
 
 /**
  * @brief Play with an inactive play region streams from the cursor to the track end
+ * @details daw/main: and on into a ring-out tail after it (at most PLAYBACK_TAIL_MAX_SECONDS),
+ *          which the engine stops once the output is quiet
  */
 TEST_F(Au3PlayerTests, Play_WithInactivePlayRegion_CoversFromCursorToTrackEnd)
 {
     //! [GIVEN] The cursor is at 0.1 secs (an inactive, empty play region)
     m_player->seek(muse::secs_t(0.1));
 
-    //! [THEN] The transport runs from the cursor to the track end
+    //! [THEN] The transport runs from the cursor past the track end, with the tail from the track end
     EXPECT_CALL(*m_audioEngine, startTransport(_,
                                                DoubleNear(0.1, TIME_TOLERANCE),
-                                               DoubleNear(TRACK_DURATION, TIME_TOLERANCE),
-                                               DoubleNear(TRACK_DURATION, TIME_TOLERANCE), _, _))
+                                               DoubleNear(TRACK_DURATION + PLAYBACK_TAIL_MAX_SECONDS, TIME_TOLERANCE),
+                                               DoubleNear(TRACK_DURATION + PLAYBACK_TAIL_MAX_SECONDS, TIME_TOLERANCE), _,
+                                               testing::Field(&audio::IAudioEngine::StartTransportOptions::tailFrom,
+                                                              DoubleNear(TRACK_DURATION, TIME_TOLERANCE))))
     .WillOnce(Return(1));
 
     //! [WHEN] Play

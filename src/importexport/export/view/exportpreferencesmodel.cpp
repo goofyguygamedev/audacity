@@ -119,6 +119,10 @@ void ExportPreferencesModel::init()
         emit trimBlankSpaceChanged();
     });
 
+    exportConfiguration()->extraEndSecondsChanged().onNotify(this, [this] {
+        emit extraEndSecondsChanged();
+    });
+
     exportConfiguration()->includeNumbersChanged().onNotify(this, [this] {
         emit includeNumbersChanged();
         emit fileNamePreviewChanged();
@@ -287,6 +291,32 @@ void ExportPreferencesModel::setTrimBlankSpace(bool trim)
 bool ExportPreferencesModel::trimBlankSpaceEnabled() const
 {
     return !separateFilesByLabels() || includeAudioBeforeFirstLabel();
+}
+
+double ExportPreferencesModel::extraEndSeconds() const
+{
+    return exportConfiguration()->extraEndSeconds();
+}
+
+void ExportPreferencesModel::setExtraEndSeconds(double seconds)
+{
+    if (qFuzzyCompare(1.0 + seconds, 1.0 + exportConfiguration()->extraEndSeconds())) {
+        return;
+    }
+    exportConfiguration()->setExtraEndSeconds(seconds);
+}
+
+bool ExportPreferencesModel::extraEndSecondsEnabled() const
+{
+    // Only where the export ends at the end of what is in the project (or in a track): a
+    // selection, the loop region or a label ends where something else may still play
+    const ExportProcessType type = exportConfiguration()->processType();
+    return type == ExportProcessType::FULL_PROJECT_AUDIO || type == ExportProcessType::TRACKS_AS_SEPARATE_AUDIO_FILES;
+}
+
+double ExportPreferencesModel::maxExtraEndSeconds() const
+{
+    return MAX_EXTRA_END_SECONDS;
 }
 
 bool ExportPreferencesModel::separateFilesExport() const

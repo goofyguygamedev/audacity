@@ -86,15 +86,15 @@ void SmfTrack::controlChange(uint32_t tick, int channel, int controller, int val
     m_events.push_back({ tick, order, { static_cast<uint8_t>(0xB0 | channelNibble(channel)), clamp7(controller), clamp7(value) } });
 }
 
-void SmfTrack::programChange(uint32_t tick, int channel, int program)
+void SmfTrack::programChange(uint32_t tick, int channel, int program, int order)
 {
-    m_events.push_back({ tick, ORDER_SETUP, { static_cast<uint8_t>(0xC0 | channelNibble(channel)), clamp7(program) } });
+    m_events.push_back({ tick, order, { static_cast<uint8_t>(0xC0 | channelNibble(channel)), clamp7(program) } });
 }
 
-void SmfTrack::noteOn(uint32_t tick, int channel, int pitch, int velocity)
+void SmfTrack::noteOn(uint32_t tick, int channel, int pitch, int velocity, int order)
 {
-    m_events.push_back({ tick, ORDER_NOTE_ON, { static_cast<uint8_t>(0x90 | channelNibble(channel)), clamp7(pitch),
-                                                static_cast<uint8_t>(std::clamp(velocity, 1, 127)) } });
+    m_events.push_back({ tick, order, { static_cast<uint8_t>(0x90 | channelNibble(channel)), clamp7(pitch),
+                                        static_cast<uint8_t>(std::clamp(velocity, 1, 127)) } });
 }
 
 void SmfTrack::noteOff(uint32_t tick, int channel, int pitch)

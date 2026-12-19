@@ -42,7 +42,13 @@ struct PlayTracksOptions {
     double mixerEndTime = -1.0;  // Time at which mixer stops producing, maybe > endTime, if not set then == endTime
     bool isDefaultPolicy = true;
     std::optional<double> streamStartTime;
+    //! daw/main: playback past this time is a ring-out tail (see IAudioEngine::StartTransportOptions)
+    double tailFrom = -1.0;
 };
+
+//! daw/main: the longest ring-out tail after the end of a project: playback goes on past the
+//! last clip, note or loop box so reverb and echoes can die away, and stops once it is quiet
+constexpr double PLAYBACK_TAIL_MAX_SECONDS = 10.0;
 
 class DitherTypePrefs
 {

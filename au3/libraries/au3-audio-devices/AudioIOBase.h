@@ -82,6 +82,11 @@ struct AudioIOStartTransportOptions
 
     bool loopEnabled{ false };
     bool variableSpeed{ false };
+
+    // daw/main: ring-out tail. Playback past this time (the end of the content) is a tail of
+    // silence fed to the effects; it stops once the output has stayed quiet for a moment, or at
+    // t1, whichever comes first. Negative: no tail (playback runs to t1).
+    double tailFrom{ -1.0 };
 };
 
 struct AudioIODiagnostics {

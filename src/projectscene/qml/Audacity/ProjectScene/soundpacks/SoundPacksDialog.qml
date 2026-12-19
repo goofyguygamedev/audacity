@@ -17,11 +17,11 @@ StyledDialogView {
 
     title: qsTrc("projectscene", "Sound packs")
 
-    contentWidth: 720
-    contentHeight: 540
+    contentWidth: 920
+    contentHeight: 620
 
     modal: false
-    resizable: false
+    resizable: true
 
     SoundPacksModel {
         id: packs
@@ -49,6 +49,7 @@ StyledDialogView {
 
             StyledTextLabel {
                 Layout.fillWidth: true
+                Layout.preferredWidth: 1 // wrapped text: its one-line width must not widen the layout
                 horizontalAlignment: Text.AlignLeft
                 wrapMode: Text.WordWrap
                 text: qsTrc("projectscene", "Extra sounds for MIDI tracks. They are all optional and free to use: nothing is downloaded unless you choose it, and you can remove any of them here.")
@@ -56,8 +57,9 @@ StyledDialogView {
 
             StyledTextLabel {
                 Layout.fillWidth: true
+                Layout.preferredWidth: 1
                 horizontalAlignment: Text.AlignLeft
-                wrapMode: Text.WordWrap
+                wrapMode: Text.WrapAtWordBoundaryOrAnywhere // long folder paths
                 opacity: 0.7
                 //: %1 is a folder on the user's computer
                 text: qsTrc("projectscene", "Downloads go to %1").arg(packs.installDir) + " · " + packs.installedSummary
@@ -119,15 +121,21 @@ StyledDialogView {
                             spacing: 12
 
                             ColumnLayout {
+                                id: info
+
                                 Layout.fillWidth: true
+                                Layout.preferredWidth: 1 // takes what the button leaves, never more
                                 spacing: 3
 
-                                RowLayout {
+                                // name, size, state: wraps onto a second line when narrow
+                                Flow {
                                     Layout.fillWidth: true
                                     spacing: 8
 
                                     StyledTextLabel {
+                                        width: Math.min(implicitWidth, info.width)
                                         horizontalAlignment: Text.AlignLeft
+                                        wrapMode: Text.WordWrap
                                         font: ui.theme.bodyBoldFont
                                         text: model.name
                                     }
@@ -144,22 +152,19 @@ StyledDialogView {
                                         color: ui.theme.accentColor
                                         text: model.status === 3 ? qsTrc("projectscene", "Built in") : qsTrc("projectscene", "Installed")
                                     }
-
-                                    Item {
-                                        Layout.fillWidth: true
-                                    }
                                 }
 
                                 StyledTextLabel {
                                     Layout.fillWidth: true
+                                    Layout.preferredWidth: 1
                                     horizontalAlignment: Text.AlignLeft
                                     wrapMode: Text.WordWrap
-                                    maximumLineCount: 3
                                     text: model.description
                                 }
 
                                 StyledTextLabel {
                                     Layout.fillWidth: true
+                                    Layout.preferredWidth: 1
                                     visible: model.highlights.length > 0
                                     horizontalAlignment: Text.AlignLeft
                                     wrapMode: Text.WordWrap
@@ -167,12 +172,16 @@ StyledDialogView {
                                     text: model.highlights.join(" · ")
                                 }
 
-                                RowLayout {
+                                // author and licence, then the links: the links move to the next line when narrow
+                                Flow {
                                     Layout.fillWidth: true
                                     spacing: 12
 
                                     StyledTextLabel {
+                                        width: Math.min(implicitWidth, info.width)
+                                        height: Math.max(implicitHeight, 28)
                                         horizontalAlignment: Text.AlignLeft
+                                        wrapMode: Text.WordWrap
                                         opacity: 0.7
                                         //: Sound packs window; %1 is who made it, %2 the licence
                                         text: model.author !== "" ? qsTrc("projectscene", "By %1 · %2").arg(model.author).arg(model.license)
@@ -194,10 +203,6 @@ StyledDialogView {
                                         text: qsTrc("projectscene", "Home page")
                                         onClicked: packs.openLink(model.homepage)
                                     }
-
-                                    Item {
-                                        Layout.fillWidth: true
-                                    }
                                 }
 
                                 ProgressBar {
@@ -210,6 +215,7 @@ StyledDialogView {
 
                                 StyledTextLabel {
                                     Layout.fillWidth: true
+                                    Layout.preferredWidth: 1
                                     visible: model.status === 4 && model.error !== ""
                                     horizontalAlignment: Text.AlignLeft
                                     wrapMode: Text.WordWrap

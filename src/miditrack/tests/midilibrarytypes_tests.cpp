@@ -46,6 +46,25 @@ TEST(MidiLibrary, DefaultWithoutPreferredFontsUsesTheFirst)
     EXPECT_EQ(chooseDefaultSoundFont({}, ""), "");
 }
 
+TEST(MidiLibrary, DefaultSkipsTheBuiltInDrumKits)
+{
+    // daw/main: the shipped synth drum kits come first alphabetically, but melodic tracks need another font
+    const std::vector<SoundFontFile> fonts { { "Synth-Drum-Kits.sf3", "C:/app/soundfonts/Synth-Drum-Kits.sf3" },
+                                             { "Mine.sf3", "C:/user/SoundFonts/Mine.sf3" } };
+    EXPECT_EQ(chooseDefaultSoundFont(fonts, ""), "C:/user/SoundFonts/Mine.sf3");
+    // ...unless the user picked them, or nothing else is installed
+    EXPECT_EQ(chooseDefaultSoundFont(fonts, "synth-drum-kits.sf3"), "C:/app/soundfonts/Synth-Drum-Kits.sf3");
+    EXPECT_EQ(chooseDefaultSoundFont({ fonts[0] }, ""), "C:/app/soundfonts/Synth-Drum-Kits.sf3");
+
+    // daw/main (ADR-0026): the built-in Synth Orchestra plays melodic tracks when nothing else is installed, but a
+    // user's own SoundFont (a full General MIDI set) comes first, even when it sorts after it
+    const std::vector<SoundFontFile> builtIn { fonts[0], { "Synth-Orchestra.sf3", "C:/app/soundfonts/Synth-Orchestra.sf3" } };
+    EXPECT_EQ(chooseDefaultSoundFont(builtIn, ""), "C:/app/soundfonts/Synth-Orchestra.sf3");
+    auto withUser = builtIn;
+    withUser.push_back({ "Zebra GM.sf2", "C:/user/SoundFonts/Zebra GM.sf2" });
+    EXPECT_EQ(chooseDefaultSoundFont(withUser, ""), "C:/user/SoundFonts/Zebra GM.sf2");
+}
+
 TEST(MidiLibrary, ResolvesStoredSoundFonts)
 {
     const std::string def = "C:/app/soundfonts/GeneralUser-GS.sf2";

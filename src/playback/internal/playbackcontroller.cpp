@@ -298,6 +298,13 @@ void PlaybackController::onSelectionChanged()
 
 void PlaybackController::onPlaybackPositionChanged()
 {
+    //! daw/main: playing up to the project end goes on into a ring-out tail after it (Au3Player,
+    //! PLAYBACK_TAIL_MAX_SECONDS), which the player stops itself once the output is quiet, so
+    //! don't cut it at the project end here
+    if (playsUpToProjectEnd()) {
+        return;
+    }
+
     if (isPlaybackPositionOnTheEndOfProject() || isPlaybackPositionAtOrAfterPlaybackRegionEnd()) {
         //! NOTE: just stop, without seek
         player()->stop();
@@ -363,9 +370,21 @@ muse::Ret PlaybackController::togglePlay(TogglePlayMode mode)
     }
 
     if (isStopped()) {
-        if (isPlaybackPositionOnTheEndOfProject()) {
-            //! NOTE: reached the project end — restart from the beginning
-            doSeek(0.0, false);
+        //! daw/main: with a time selection, Play plays just the selection, from its start to its
+        //! end (as Play selection does). A loop region keeps looping instead.
+        if (!isLoopRegionActive()) {
+            const PlaybackRegion selection = selectionPlaybackRegion();
+            if (selection.isValid() && selection.start < totalPlayTime()) {
+                return playSelectionAction();
+            }
+        }
+
+        if (isPlaybackPositionAtOrAfterProjectEnd()) {
+            //! daw/main: reached the project end (or stopped in the ring-out tail after it) —
+            //! play again from the play cursor, where the last play started or where the user
+            //! put it; from the beginning only when the cursor is at the end too
+            const muse::secs_t cursor = lastPlaybackSeekTime();
+            doSeek(cursor < totalPlayTime() ? cursor : muse::secs_t(0.0), false);
         } else if (isPlaybackPositionAtOrAfterPlaybackRegionEnd()) {
             //! NOTE: reached the end of a played selection/region — continue from the
             //! playhead rather than the region start, so the next play resumes where it
@@ -1077,6 +1096,21 @@ bool PlaybackController::isEqualToPlaybackPosition(const secs_t position) const
 bool PlaybackController::isPlaybackPositionOnTheEndOfProject() const
 {
     return isEqualToPlaybackPosition(totalPlayTime());
+}
+
+bool PlaybackController::isPlaybackPositionAtOrAfterProjectEnd() const
+{
+    return playbackPosition() >= totalPlayTime() - TIME_EPS;
+}
+
+bool PlaybackController::playsUpToProjectEnd() const
+{
+    if (m_isPlayingSelection || isLoopRegionActive()) {
+        return false;
+    }
+
+    const PlaybackRegion playbackRegion = player()->playbackRegion();
+    return !playbackRegion.isValid() || playbackRegion.end >= totalPlayTime() - TIME_EPS;
 }
 
 bool PlaybackController::isPlaybackPositionAtOrAfterPlaybackRegionEnd() const

@@ -19,6 +19,7 @@
 #if defined(USE_MIDI)
 #include "WrapAllegro.h"
 
+#include <algorithm>
 #include <sstream>
 
 #define ROUND(x) ((int)((x) + 0.5))
@@ -28,6 +29,7 @@
 #include "au3-exceptions/InconsistencyException.h"
 #include "au3-track/TimeWarper.h"
 #include "au3-realtime-effects/RealtimeEffectList.h" // daw/main: MIDI track effect stacks
+#include "MidiLoopRegions.h" // daw/main: the track ends at its last loop box
 
 #ifdef SONIFY
 #include <portmidi.h>
@@ -105,7 +107,14 @@ double NoteTrack::Interval::Start() const
 
 double NoteTrack::Interval::End() const
 {
-    return Start() + mpTrack->GetSeq().get_real_dur();
+    // daw/main: a loop box is part of the track even where it holds no notes (a pattern whose last
+    // bar is a rest), so the track ends at its last box or its last note, whichever is later.
+    // Playback and export stop at the track end.
+    double end = Start() + mpTrack->GetSeq().get_real_dur();
+    for (const auto& region : MidiLoopRegions::Get(*mpTrack).regions) {
+        end = std::max(end, region.end);
+    }
+    return end;
 }
 
 size_t NoteTrack::Interval::NChannels() const

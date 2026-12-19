@@ -12,6 +12,8 @@ import tempfile
 import wave
 
 # Generator operators (SoundFont 2.04, section 8.1.2)
+G_FILTER_FC = 8
+G_FILTER_Q = 9
 G_PAN = 17
 G_ATTACK_VOL = 34
 G_HOLD_VOL = 35
@@ -107,7 +109,8 @@ class Sample:
 
 class Zone:
     def __init__(self, sample, lokey, hikey, lovel=0, hivel=127, root=None, tune=0, attenuation=0, pan=0,
-                 loop=False, attack=0.0, decay=None, sustain_db=None, release=0.3, exclusive=0):
+                 loop=False, attack=0.0, decay=None, sustain_db=None, release=0.3, exclusive=0, hold=0.0,
+                 filter_fc=None, filter_q_db=0.0):
         self.sample = sample
         self.lokey, self.hikey, self.lovel, self.hivel = lokey, hikey, lovel, hivel
         self.root = root  # overridingRootKey, None = the sample's own
@@ -117,6 +120,8 @@ class Zone:
         self.loop = loop
         self.attack, self.decay, self.sustain_db, self.release = attack, decay, sustain_db, release
         self.exclusive = exclusive
+        self.hold = hold  # seconds at full level after the attack, before the decay starts
+        self.filter_fc, self.filter_q_db = filter_fc, filter_q_db  # low-pass cutoff (Hz) and resonance (dB)
 
 
 class Instrument:
@@ -197,11 +202,17 @@ class SoundFontWriter:
             gens.append((G_FINE_TUNE, fine & 0xFFFF))
         if z.attack > 0.002:
             gens.append((G_ATTACK_VOL, timecents(z.attack) & 0xFFFF))
+        if z.hold > 0.002:
+            gens.append((G_HOLD_VOL, timecents(z.hold) & 0xFFFF))
         if z.decay is not None:
             gens.append((G_DECAY_VOL, timecents(z.decay) & 0xFFFF))
         if z.sustain_db is not None:
             gens.append((G_SUSTAIN_VOL, max(0, min(1440, int(round(z.sustain_db * 10))))))
         gens.append((G_RELEASE_VOL, timecents(z.release) & 0xFFFF))
+        if z.filter_fc:
+            gens.append((G_FILTER_FC, int(round(1200 * math.log2(z.filter_fc / 8.176)))))
+        if z.filter_q_db:
+            gens.append((G_FILTER_Q, int(round(z.filter_q_db * 10))))
         if z.exclusive:
             gens.append((G_EXCLUSIVE_CLASS, z.exclusive))
         if z.root is not None:

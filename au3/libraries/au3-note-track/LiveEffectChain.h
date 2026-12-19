@@ -25,6 +25,17 @@ public:
     //! stream has no timeline position. Returns nullptr when nothing could be built.
     static std::shared_ptr<LiveEffectChain> Build(const std::vector<std::shared_ptr<RealtimeEffectState> >& states,
                                                   double sampleRate, size_t maxFrames = 1024);
+    //! daw/main: for offline rendering (the game music export bakes effects into instruments).
+    //! `amounts[i]` is how much of `states[i]` is heard: 1 = fully, 0 = left out, in between = mixed
+    //! with its input (out = in + amount * (effect - in)), like an effect curve. Missing entries = 1.
+    //! Curve-driven effects are built too. Settings are read from the states once (no SyncSettings);
+    //! disabled (bypassed) effects are left out. Any thread, but not alongside edits of the states.
+    static std::shared_ptr<LiveEffectChain> BuildOffline(const std::vector<std::shared_ptr<RealtimeEffectState> >& states,
+                                                         const std::vector<float>& amounts, double sampleRate,
+                                                         size_t maxFrames = 1024);
+    //! The number of effects it runs
+    size_t StageCount() const { return mStages.size(); }
+
     ~LiveEffectChain();
 
     LiveEffectChain(const LiveEffectChain&) = delete;
@@ -42,6 +53,7 @@ public:
 private:
     LiveEffectChain(double sampleRate, size_t maxFrames);
     struct Stage;
+    bool AddStage(const std::shared_ptr<RealtimeEffectState>& state, const EffectSettings& settings, float amount);
 
     double mRate = 0.0;
     size_t mMaxFrames = 0;

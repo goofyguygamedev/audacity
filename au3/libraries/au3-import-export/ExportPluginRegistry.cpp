@@ -2,6 +2,8 @@
 
 #include "ExportPlugin.h"
 
+#include <algorithm> // daw/main
+
 namespace {
 const auto PathStart = L"Exporters";
 }
@@ -60,12 +62,29 @@ void ExportPluginRegistry::Initialize()
 
     // visit the registry to collect the plug-ins properly
     // sorted
+    // daw/main: AU4 calls this from Au3WrapModule::onAllInited (before the built-in formats
+    // are registered, but after miditrack's) and again from every ExporterContext::onInit.
+    // Appending on each call listed a format twice; now each call rebuilds the list in
+    // registry order and keeps the plugin objects of formats that were already listed.
+    ExportPlugins plugins;
+    std::vector<Identifier> ids;
     GroupItem<Traits> top{ PathStart };
     Registry::Visit(
         [&](const ExportPluginRegistryItem& item, auto&){
-        mPlugins.emplace_back(item.mFactory());
+        if (std::find(ids.begin(), ids.end(), item.name) != ids.end()) {
+            return;
+        }
+        const auto old = std::find(mPluginIds.begin(), mPluginIds.end(), item.name);
+        if (old != mPluginIds.end() && mPlugins[old - mPluginIds.begin()]) {
+            plugins.push_back(std::move(mPlugins[old - mPluginIds.begin()]));
+        } else {
+            plugins.emplace_back(item.mFactory());
+        }
+        ids.push_back(item.name);
     },
         &top, &ExportPluginRegistryItem::Registry());
+    mPlugins = std::move(plugins);
+    mPluginIds = std::move(ids);
 }
 
 std::tuple<ExportPlugin*, int>

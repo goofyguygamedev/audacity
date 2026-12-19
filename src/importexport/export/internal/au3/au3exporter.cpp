@@ -304,6 +304,16 @@ std::string Au3Exporter::formatExtension(const Options& options) const
     return extensions.empty() ? std::string() : extensions.front();
 }
 
+double Au3Exporter::extraEndSeconds() const
+{
+    // The "MIDI + SoundFont, for game engines" format (miditrack) writes notes, not audio: its
+    // song end and loop markers must stay where the music ends
+    if (!m_plugin || m_plugin->GetFormatInfo(m_format).format == wxT("GameMIDI")) {
+        return 0.0;
+    }
+    return exportConfiguration()->extraEndSeconds();
+}
+
 muse::Ret Au3Exporter::runExport(Au3Project& project, const wxFileName& wxfilename, muse::ProgressPtr progress)
 {
     try {
@@ -485,6 +495,9 @@ muse::Ret Au3Exporter::exportData(const muse::io::path_t& path, const Options& o
         if (m_t1 <= m_t0) {
             return muse::make_ret(muse::Ret::Code::InternalError, muse::trc("export", "There is no audio to export"));
         }
+        // daw/main: extra time at the end; the effects keep running on the silence, so reverb
+        // and echoes ring out
+        m_t1 += extraEndSeconds();
     }
 
     if (m_sampleRate <= 0) {
@@ -752,7 +765,7 @@ muse::Ret Au3Exporter::exportSeparateFiles(const muse::io::path_t& directory, mu
         }
 
         m_t0 = file.t0;
-        m_t1 = file.t1;
+        m_t1 = file.t1 + (file.track ? extraEndSeconds() : 0.0); // daw/main: extra time at the end of a track's file
 
         Tags tags = projectTags;
         tags.SetTag(TAG_TITLE, wxFromStdString(file.title));

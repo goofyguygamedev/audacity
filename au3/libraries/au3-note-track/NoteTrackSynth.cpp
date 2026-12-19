@@ -129,6 +129,84 @@ std::shared_ptr<SynthInstance> Acquire(const std::string& path, double rate)
 constexpr double DEFAULT_PRELOAD_RATE = 44100.0;
 }
 
+// ---- daw/main: OfflineNoteRenderer (game music export: baked effects)
+
+std::unique_ptr<OfflineNoteRenderer> OfflineNoteRenderer::Create(const std::string& soundFontPath, double rate)
+{
+    if (soundFontPath.empty() || !(rate > 0.0)) {
+        return {};
+    }
+    auto synth = MakeInstance(soundFontPath, rate);
+    if (!synth) {
+        return {};
+    }
+    return std::unique_ptr<OfflineNoteRenderer>(new OfflineNoteRenderer(std::move(synth), rate));
+}
+
+OfflineNoteRenderer::OfflineNoteRenderer(std::shared_ptr<SynthInstance> synth, double rate)
+    : mSynth(std::move(synth)), mRate(rate)
+{
+}
+
+OfflineNoteRenderer::~OfflineNoteRenderer() = default;
+
+void OfflineNoteRenderer::SetInstrument(int bank, int program)
+{
+    fluid_synth_t* fs = mSynth->synth;
+    const int channel = bank == 128 ? 9 : 0;
+    if (channel != mChannel) {
+        fluid_synth_all_sounds_off(fs, mChannel);
+    }
+    mChannel = channel;
+    if (fluid_synth_program_select(fs, mChannel, mSynth->sfId, bank, program) != FLUID_OK
+        && fluid_synth_program_select(fs, mChannel, mSynth->sfId, bank == 128 ? 128 : 0, 0) != FLUID_OK) {
+        fluid_synth_program_select(fs, mChannel, mSynth->sfId, 0, 0);
+    }
+}
+
+void OfflineNoteRenderer::ControlChange(int controller, int value)
+{
+    fluid_synth_cc(mSynth->synth, mChannel, std::clamp(controller, 0, 127), std::clamp(value, 0, 127));
+}
+
+void OfflineNoteRenderer::NoteOn(int pitch, int velocity)
+{
+    fluid_synth_noteon(mSynth->synth, mChannel, std::clamp(pitch, 0, 127), std::clamp(velocity, 1, 127));
+}
+
+void OfflineNoteRenderer::NoteOff(int pitch)
+{
+    fluid_synth_noteoff(mSynth->synth, mChannel, std::clamp(pitch, 0, 127));
+}
+
+void OfflineNoteRenderer::Render(size_t frames, float* left, float* right)
+{
+    constexpr size_t chunk = 4096;
+    for (size_t done = 0; done < frames;) {
+        const int n = static_cast<int>(std::min(chunk, frames - done));
+        fluid_synth_write_float(mSynth->synth, n, left + done, 0, 1, right + done, 0, 1);
+        done += static_cast<size_t>(n);
+    }
+}
+
+void OfflineNoteRenderer::Silence()
+{
+    fluid_synth_all_sounds_off(mSynth->synth, -1);
+    constexpr size_t block = 4096;
+    std::vector<float> l(block), r(block);
+    const size_t maxBlocks = static_cast<size_t>(mRate * 10.0) / block + 1;
+    for (size_t i = 0; i < maxBlocks; ++i) {
+        Render(block, l.data(), r.data());
+        float peak = 0.0f;
+        for (size_t k = 0; k < block; ++k) {
+            peak = std::max({ peak, std::abs(l[k]), std::abs(r[k]) });
+        }
+        if (peak < 1e-7f) {
+            break;
+        }
+    }
+}
+
 bool notetracksynth::PreloadSoundFont(const std::string& path)
 {
     if (path.empty()) {

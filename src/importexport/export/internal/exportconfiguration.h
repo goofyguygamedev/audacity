@@ -26,6 +26,10 @@ public:
     void setTrimBlankSpace(bool trim) override;
     muse::async::Notification trimBlankSpaceChanged() const override;
 
+    double extraEndSeconds() const override;
+    void setExtraEndSeconds(double seconds) override;
+    muse::async::Notification extraEndSecondsChanged() const override;
+
     bool includeNumbers() const override;
     void setIncludeNumbers(bool include) override;
     muse::async::Notification includeNumbersChanged() const override;
@@ -163,6 +167,7 @@ private:
 
     muse::async::Notification m_processChanged;
     muse::async::Notification m_trimBlankSpaceChanged;
+    muse::async::Notification m_extraEndSecondsChanged;
     muse::async::Notification m_includeNumbersChanged;
     muse::async::Notification m_includeAudioBeforeFirstLabelChanged;
     muse::async::Notification m_askExportLocationTypeChanged;

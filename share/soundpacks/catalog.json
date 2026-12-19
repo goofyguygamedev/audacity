@@ -186,6 +186,66 @@
         "Kalimba",
         "Tenor sax"
       ]
+    },
+    {
+      "id": "avl-drum-kits",
+      "name": "AVL Drum Kits",
+      "category": "Drum kits",
+      "description": "Four real acoustic drum kits recorded with 5 velocity layers each: Red Zeppelin and Black Pearl for rock and pop, Blonde Bop and Blonde Bop HR for jazz and soft playing, plus Buskman's Holiday, a hand percussion kit (cajon, congas, shakers, tambourines).",
+      "author": "Glen MacArthur (AV Linux)",
+      "license": "CC BY-SA 3.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0/",
+      "homepage": "https://www.bandshed.net/avldrumkits/",
+      "attribution": "AVL Drumkits by Glen MacArthur, licensed CC BY-SA 3.0; laid out on the General MIDI drum keys and compressed to SF3 for daw/main (samples unchanged).",
+      "file": "AVL-Drum-Kits.sf3",
+      "size": 14847810,
+      "sha256": "3d82ebf02c07d35b64123d28cd6eae3f9bf70e5ef30552f5ecd5883ca9db8c79",
+      "url": "https://github.com/goofyguygamedev/audacity/releases/download/soundpacks-1/AVL-Drum-Kits.sf3",
+      "highlights": [
+        "5 kits",
+        "Rock, jazz and hand percussion",
+        "5 to 10 velocity layers"
+      ]
+    },
+    {
+      "id": "muldjord-kit",
+      "name": "Muldjord Rock Kit",
+      "category": "Drum kits",
+      "description": "A big, punchy rock and metal kit with two kick drums, four toms, two crashes, two rides and a china, recorded with up to 32 velocity layers.",
+      "author": "Lars Muldjord (FreePats SF2 version by Roberto)",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "homepage": "https://freepats.zenvoid.org/Percussion/acoustic-drum-kit.html",
+      "attribution": "MuldjordKit by Lars Muldjord (DrumGizmo), FreePats version by roberto@zenvoid.org, licensed CC BY 4.0; laid out on the General MIDI drum keys and compressed to SF3 for daw/main.",
+      "file": "Muldjord-Kit.sf3",
+      "size": 18711722,
+      "sha256": "ed25ea7d233b33176323afac907dfb755b3c87b6c2cdba68700f6cb52f8cb8dc",
+      "url": "https://github.com/goofyguygamedev/audacity/releases/download/soundpacks-1/Muldjord-Kit.sf3",
+      "highlights": [
+        "Rock and metal",
+        "Double kick",
+        "Up to 32 velocity layers"
+      ]
+    },
+    {
+      "id": "free-percussion-kits",
+      "name": "Free Percussion Kits",
+      "category": "Drum kits",
+      "description": "Three kits in one: an analog synthesizer kit, a world percussion kit (cajon, bongos, congas, darbuka, shakers, castanets) and an orchestral kit (concert bass drum, snare, crash and suspended cymbals, gong, triangle, sleigh bells).",
+      "author": "FreePats (Roberto and Xavimart) and Versilian Studios LLC",
+      "license": "CC0 1.0 (public domain)",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "homepage": "https://freepats.zenvoid.org/",
+      "attribution": "FreePats Synthesizer Percussion and World Percussion (CC0) and VS Chamber Orchestra 2 CE percussion by Versilian Studios (CC0); laid out on the General MIDI drum keys for daw/main.",
+      "file": "Free-Percussion-Kits.sf3",
+      "size": 7276558,
+      "sha256": "93117f4fc06d5587af7f515cea28e5e78952aa734937e3610d0a83508b4b0c64",
+      "url": "https://github.com/goofyguygamedev/audacity/releases/download/soundpacks-1/Free-Percussion-Kits.sf3",
+      "highlights": [
+        "3 kits",
+        "World and orchestral percussion",
+        "Analog synth kit"
+      ]
     }
   ]
 }

@@ -67,7 +67,22 @@ inline const std::vector<std::string>& preferredDefaultSoundFonts()
     return names;
 }
 
-//! The chosen default if it is available, else the first preferred one found, else the first SoundFont
+//! SoundFonts with drum kits only (shipped with the app): never picked as the default by themselves,
+//! or melodic tracks would play drums
+inline bool isDrumOnlySoundFont(const std::string& name)
+{
+    return toLower(name) == "synth-drum-kits.sf3";
+}
+
+//! The shipped synthesized instruments (ADR-0026): melodic, but only some General MIDI programs, so any other
+//! SoundFont the user installed makes a better default
+inline bool isBuiltInPartialSoundFont(const std::string& name)
+{
+    return toLower(name) == "synth-orchestra.sf3";
+}
+
+//! The chosen default if it is available, else the first preferred one found, else the first SoundFont that
+//! isn't one of the built-in ones, else the built-in instruments, else the first one (the built-in drum kits)
 inline std::string chooseDefaultSoundFont(const std::vector<SoundFontFile>& available, const std::string& chosen)
 {
     auto find = [&](const std::string& name) {
@@ -83,6 +98,16 @@ inline std::string chooseDefaultSoundFont(const std::vector<SoundFontFile>& avai
     for (const std::string& name : preferredDefaultSoundFonts()) {
         if (auto it = find(name); it != available.end()) {
             return it->path;
+        }
+    }
+    for (const SoundFontFile& f : available) {
+        if (!isDrumOnlySoundFont(f.name) && !isBuiltInPartialSoundFont(f.name)) {
+            return f.path;
+        }
+    }
+    for (const SoundFontFile& f : available) {
+        if (!isDrumOnlySoundFont(f.name)) {
+            return f.path;
         }
     }
     return available.empty() ? std::string() : available.front().path;

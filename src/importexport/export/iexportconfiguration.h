@@ -13,6 +13,9 @@
 #include "types/val.h"
 
 namespace au::importexport {
+//! daw/main: the most "extra time at the end" an export can add
+constexpr double MAX_EXTRA_END_SECONDS = 60.0;
+
 class IExportConfiguration : MODULE_GLOBAL_INTERFACE
 {
     INTERFACE_ID(IExportConfiguration)
@@ -28,6 +31,12 @@ public:
     virtual bool trimBlankSpace() const = 0;
     virtual void setTrimBlankSpace(bool trim) = 0;
     virtual muse::async::Notification trimBlankSpaceChanged() const = 0;
+
+    //! daw/main: seconds of silence added after the end of a whole-project or per-track export,
+    //! so reverb and echoes ring out (the effects keep running on the silence)
+    virtual double extraEndSeconds() const = 0;
+    virtual void setExtraEndSeconds(double seconds) = 0;
+    virtual muse::async::Notification extraEndSecondsChanged() const = 0;
 
     virtual bool includeNumbers() const = 0;
     virtual void setIncludeNumbers(bool include) = 0;

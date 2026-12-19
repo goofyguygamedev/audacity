@@ -685,6 +685,55 @@ StyledDialogView {
                         onClicked: exportPreferencesModel.trimBlankSpace = !exportPreferencesModel.trimBlankSpace
                     }
 
+                    // daw/main: silence added after the end, so reverb and echoes ring out
+                    RowLayout {
+                        id: extraEndRow
+
+                        visible: root.audioFormat
+                        enabled: exportPreferencesModel.extraEndSecondsEnabled
+                        spacing: 8
+
+                        StyledTextLabel {
+                            //: Export option: seconds of silence added after the end of the song, so effects like reverb can fade out
+                            text: qsTrc("export", "Extra time at the end")
+                        }
+
+                        IncrementalPropertyControl {
+                            id: extraEndControl
+
+                            Layout.preferredWidth: 100
+
+                            decimals: 1
+                            step: 0.5
+                            minValue: 0
+                            maxValue: exportPreferencesModel.maxExtraEndSeconds
+                            measureUnitsSymbol: qsTrc("global", "s")
+                            currentValue: exportPreferencesModel.extraEndSeconds
+
+                            navigation.name: "ExtraEndSecondsBox"
+                            navigation.panel: renderingSection.navigation
+                            navigation.order: trimBlankSpaceCheckBox.navigation.order + 1
+                            navigation.accessible.name: qsTrc("export", "Extra time at the end") + " " + currentValue
+
+                            onValueEdited: function (newValue) {
+                                exportPreferencesModel.extraEndSeconds = newValue
+                            }
+                        }
+
+                        StyledTextLabel {
+                            Layout.fillWidth: true
+                            Layout.preferredWidth: 1
+                            horizontalAlignment: Text.AlignLeft
+                            wrapMode: Text.WordWrap
+                            opacity: 0.7
+                            text: exportPreferencesModel.extraEndSecondsEnabled
+                                  //: Hint next to "Extra time at the end" in the export dialog
+                                  ? qsTrc("export", "lets reverb and echoes fade out")
+                                  //: Hint next to "Extra time at the end" when exporting a selection, the loop region or labels
+                                  : qsTrc("export", "only for the entire project or one file per track")
+                        }
+                    }
+
                     CheckBox {
                         id: includeAudioBeforeFirstLabelCheckBox
                         width: parent.width
@@ -696,7 +745,7 @@ StyledDialogView {
 
                         navigation.name: "IncludeAudioBeforeFirstLabelBox"
                         navigation.panel: renderingSection.navigation
-                        navigation.order: trimBlankSpaceCheckBox.navigation.order + 1
+                        navigation.order: extraEndControl.navigation.order + 1
                         navigation.accessible.name: text
 
                         onClicked: exportPreferencesModel.includeAudioBeforeFirstLabel = !exportPreferencesModel.includeAudioBeforeFirstLabel
@@ -817,7 +866,9 @@ StyledDialogView {
             navigation.order: sampleRateDropdown.navigation.order + 1 + option.index
             navigation.accessible.name: option.title
 
-            onClicked: dynamicOptionsModel.setData(dynamicOptionsModel.index(option.index, 0), checked, ExportOptionType.ValueRole)
+            // daw/main: muse's CheckBox doesn't toggle itself, so send the new value (was `checked`,
+            // which the model ignored as unchanged)
+            onClicked: dynamicOptionsModel.setData(dynamicOptionsModel.index(option.index, 0), !checked, ExportOptionType.ValueRole)
         }
     }
 

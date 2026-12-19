@@ -278,9 +278,9 @@ TEST_F(PlaybackControllerTests, TogglePlay_WhenStopped)
     EXPECT_CALL(*m_player, playbackPosition())
     .WillRepeatedly(Return(currentPosition));
 
-    //! [GIVEN] The selection is never consulted for playback
-    EXPECT_CALL(*m_selectionController, timeSelectionIsEmpty())
-    .Times(0);
+    //! [GIVEN] There is no time selection
+    ON_CALL(*m_selectionController, timeSelectionIsEmpty())
+    .WillByDefault(Return(true));
 
     //! [GIVEN] No loop region active
     EXPECT_CALL(*m_player, isLoopRegionActive())
@@ -361,6 +361,60 @@ TEST_F(PlaybackControllerTests, TogglePlay_WhenStopped_OnTheEndOfProject)
 }
 
 /**
+ * @brief daw/main: Play after playback reached the project end starts from the play cursor
+ * @details The user put the play cursor at 30 s, played to the end (100 s) and pressed Play
+ *          again: playback starts at 30 s again, not at the project start
+ */
+TEST_F(PlaybackControllerTests, TogglePlay_WhenStopped_OnTheEndOfProject_PlaysFromThePlayCursor)
+{
+    //! [GIVEN] Playback is stopped, the play cursor is at 30 s
+    ON_CALL(*m_player, playbackStatus())
+    .WillByDefault(Return(PlaybackStatus::Stopped));
+    m_controller->setLastPlaybackSeekTime(30.0);
+
+    //! [GIVEN] The playhead stopped at the project end
+    ON_CALL(*m_player, playbackPosition())
+    .WillByDefault(Return(secs_t(100.0)));
+
+    //! [THEN] Seek back to the play cursor and play from there to the end
+    EXPECT_CALL(*m_player, seek(secs_t(30.0), false))
+    .Times(1);
+    EXPECT_CALL(*m_player, setPlaybackRegion(PlaybackRegion { secs_t(30.0), secs_t(100.0) }))
+    .Times(1);
+    EXPECT_CALL(*m_player, play(std::optional<muse::secs_t>(secs_t(30.0))))
+    .Times(1);
+
+    //! [WHEN] Toggle play
+    togglePlayStop();
+}
+
+/**
+ * @brief daw/main: Play after playback stopped in the ring-out tail past the project end
+ */
+TEST_F(PlaybackControllerTests, TogglePlay_WhenStopped_InTheTailPastTheEnd_PlaysFromThePlayCursor)
+{
+    //! [GIVEN] Playback is stopped, the play cursor is at 30 s
+    ON_CALL(*m_player, playbackStatus())
+    .WillByDefault(Return(PlaybackStatus::Stopped));
+    m_controller->setLastPlaybackSeekTime(30.0);
+
+    //! [GIVEN] The playhead stopped 4.2 s after the project end; the region ran to the end
+    ON_CALL(*m_player, playbackPosition())
+    .WillByDefault(Return(secs_t(104.2)));
+    ON_CALL(*m_player, playbackRegion())
+    .WillByDefault(Return(PlaybackRegion { secs_t(30.0), secs_t(100.0) }));
+
+    //! [THEN] Seek back to the play cursor and play
+    EXPECT_CALL(*m_player, seek(secs_t(30.0), false))
+    .Times(1);
+    EXPECT_CALL(*m_player, play(std::optional<muse::secs_t>(secs_t(30.0))))
+    .Times(1);
+
+    //! [WHEN] Toggle play
+    togglePlayStop();
+}
+
+/**
  * @brief Toggle play when stopped at the end of a played selection/region
  * @details Playing a selection leaves the playhead at the region end (mid-project).
  *          The next play must continue from the playhead, not jump back to project start.
@@ -399,11 +453,10 @@ TEST_F(PlaybackControllerTests, TogglePlay_WhenStopped_OnTheEndOfPlaybackRegion)
 
 /**
  * @brief Toggle play when there is selection
- * @details User made a selection, placed the playhead before it and clicked play
- *          A time selection must not constrain playback: it should start from
- *          the playhead and flow through the selection to the project end
+ * @details daw/main: the user made a selection (the playhead may be anywhere) and pressed
+ *          Play: only the selection plays, from its start to its end
  */
-TEST_F(PlaybackControllerTests, TogglePlay_WithSelection_PlaysFromPlayheadThroughSelection)
+TEST_F(PlaybackControllerTests, TogglePlay_WithSelection_PlaysOnlyTheSelection)
 {
     //! [GIVEN] Playback is stopped
     ON_CALL(*m_player, playbackStatus())
@@ -416,23 +469,67 @@ TEST_F(PlaybackControllerTests, TogglePlay_WithSelection_PlaysFromPlayheadThroug
     seek(playheadPosition);
 
     //! [GIVEN] There is selection from 10 to 20 secs
-    ON_CALL(*m_selectionController, timeSelectionIsEmpty())
-    .WillByDefault(Return(false));
-    ON_CALL(*m_selectionController, dataSelectedStartTime())
-    .WillByDefault(Return(secs_t(10.0)));
-    ON_CALL(*m_selectionController, dataSelectedEndTime())
-    .WillByDefault(Return(secs_t(20.0)));
+    setTimeSelection(10.0, 20.0);
 
-    //! [THEN] The selection is never consulted for playback
-    EXPECT_CALL(*m_selectionController, timeSelectionIsEmpty())
-    .Times(0);
-
-    //! [THEN] Playback region is {playhead, totalPlayTime}, not the selection
-    EXPECT_CALL(*m_player, setPlaybackRegion(PlaybackRegion { playheadPosition, secs_t(100.0) }))
+    //! [THEN] Playback region is the selection
+    EXPECT_CALL(*m_player, setPlaybackRegion(PlaybackRegion { secs_t(10.0), secs_t(20.0) }))
     .Times(1);
 
-    //! [THEN] Player should start playing from the playhead, not the selection start
-    EXPECT_CALL(*m_player, play(std::optional<muse::secs_t>(playheadPosition)))
+    //! [THEN] Player starts playing the region
+    EXPECT_CALL(*m_player, play(_))
+    .Times(1);
+    EXPECT_CALL(*m_player, playRange(_))
+    .Times(0);
+
+    //! [WHEN] Toggle play
+    togglePlayStop();
+
+    //! [THEN] Playback starts at the selection start
+    EXPECT_EQ(m_controller->lastPlaybackSeekTime(), secs_t(10.0));
+}
+
+/**
+ * @brief daw/main: after a selection played to its end, Play plays the selection again
+ */
+TEST_F(PlaybackControllerTests, TogglePlay_WithSelection_AfterItsEnd_PlaysTheSelectionAgain)
+{
+    //! [GIVEN] Playback is stopped at the end of the played selection {10, 20}
+    ON_CALL(*m_player, playbackStatus())
+    .WillByDefault(Return(PlaybackStatus::Stopped));
+    setTimeSelection(10.0, 20.0);
+    ON_CALL(*m_player, playbackRegion())
+    .WillByDefault(Return(PlaybackRegion { secs_t(10.0), secs_t(20.0) }));
+    ON_CALL(*m_player, playbackPosition())
+    .WillByDefault(Return(secs_t(20.0)));
+
+    //! [THEN] No seek to the playhead: the selection plays from its start
+    EXPECT_CALL(*m_player, seek(_, _))
+    .Times(0);
+    EXPECT_CALL(*m_player, setPlaybackRegion(PlaybackRegion { secs_t(10.0), secs_t(20.0) }))
+    .Times(1);
+    EXPECT_CALL(*m_player, play(_))
+    .Times(1);
+
+    //! [WHEN] Toggle play
+    togglePlayStop();
+}
+
+/**
+ * @brief daw/main: with a loop region on, Play keeps looping even with a selection
+ */
+TEST_F(PlaybackControllerTests, TogglePlay_WithSelectionAndLoopRegion_PlaysTheLoop)
+{
+    //! [GIVEN] Playback is stopped, a loop region is on and there is a selection {10, 20}
+    ON_CALL(*m_player, playbackStatus())
+    .WillByDefault(Return(PlaybackStatus::Stopped));
+    ON_CALL(*m_player, isLoopRegionActive())
+    .WillByDefault(Return(true));
+    setTimeSelection(10.0, 20.0);
+
+    //! [THEN] Playback starts from the play cursor as usual, not as a one-off selection range
+    EXPECT_CALL(*m_player, playRange(_))
+    .Times(0);
+    EXPECT_CALL(*m_player, play(std::optional<muse::secs_t>(secs_t(0.0))))
     .Times(1);
 
     //! [WHEN] Toggle play
@@ -461,9 +558,9 @@ TEST_F(PlaybackControllerTests, TogglePlay_WithSelection_Clip)
     ON_CALL(*m_selectionController, rightMostSelectedItemEndTime())
     .WillByDefault(Return(std::optional<secs_t>(secs_t(20.0))));
 
-    //! [GIVEN] The selection is never consulted for playback
-    EXPECT_CALL(*m_selectionController, timeSelectionIsEmpty())
-    .Times(0);
+    //! [GIVEN] There is no time selection
+    ON_CALL(*m_selectionController, timeSelectionIsEmpty())
+    .WillByDefault(Return(true));
 
     //! [THEN] The clip selection is ignored: playback region falls back to
     //! {lastPlaybackSeekTime, totalPlayTime}
@@ -1125,9 +1222,9 @@ TEST_F(PlaybackControllerTests, TogglePlay_AfterRecord_PlaysFromSeekToProjectEnd
     EXPECT_CALL(*m_player, playbackPosition())
     .WillRepeatedly(Return(recordEnd));
 
-    //! [GIVEN] The selection is never consulted for playback
-    EXPECT_CALL(*m_selectionController, timeSelectionIsEmpty())
-    .Times(0);
+    //! [GIVEN] There is no time selection
+    ON_CALL(*m_selectionController, timeSelectionIsEmpty())
+    .WillByDefault(Return(true));
 
     //! [THEN] Playback region is {cursor, totalPlayTime}
     EXPECT_CALL(*m_player, setPlaybackRegion(PlaybackRegion { recordEnd, secs_t(100.0) }))
@@ -1177,9 +1274,36 @@ TEST_F(PlaybackControllerTests, PlaybackPosition_OnRegionEnd_Stops)
     //! [GIVEN] The playback region is {5, 100}
     ON_CALL(*m_player, playbackStatus())
     .WillByDefault(Return(PlaybackStatus::Stopped));
-    changePlaybackRegion(5.0, 100.0);
+    changePlaybackRegion(5.0, 50.0);
 
     //! [GIVEN] Playback is running with that region
+    ON_CALL(*m_player, playbackStatus())
+    .WillByDefault(Return(PlaybackStatus::Running));
+    ON_CALL(*m_player, playbackRegion())
+    .WillByDefault(Return(PlaybackRegion { secs_t(5.0), secs_t(50.0) }));
+    ON_CALL(*m_player, isLoopRegionActive())
+    .WillByDefault(Return(false));
+
+    //! [GIVEN] Playback position reached the region end
+    ON_CALL(*m_player, playbackPosition())
+    .WillByDefault(Return(secs_t(50.0)));
+
+    //! [THEN] Player is stopped
+    EXPECT_CALL(*m_player, stop())
+    .Times(1);
+
+    //! [WHEN] Playback position changed
+    m_playbackPositionChanged.send(secs_t(50.0));
+}
+
+/**
+ * @brief daw/main: playing up to the project end is not stopped there
+ * @details The player goes on into a ring-out tail after the end and stops itself once the
+ *          output is quiet (BUG-0015), so passing the project end must not stop it
+ */
+TEST_F(PlaybackControllerTests, PlaybackPosition_PastProjectEnd_DoesNotStopTheTail)
+{
+    //! [GIVEN] Playback is running from the cursor to the project end {5, 100}
     ON_CALL(*m_player, playbackStatus())
     .WillByDefault(Return(PlaybackStatus::Running));
     ON_CALL(*m_player, playbackRegion())
@@ -1187,7 +1311,38 @@ TEST_F(PlaybackControllerTests, PlaybackPosition_OnRegionEnd_Stops)
     ON_CALL(*m_player, isLoopRegionActive())
     .WillByDefault(Return(false));
 
-    //! [GIVEN] Playback position reached the region end
+    //! [GIVEN] Playback position is past the project end
+    ON_CALL(*m_player, playbackPosition())
+    .WillByDefault(Return(secs_t(103.0)));
+
+    //! [THEN] Player is not stopped
+    EXPECT_CALL(*m_player, stop())
+    .Times(0);
+
+    //! [WHEN] Playback position changed (at and past the end)
+    m_playbackPositionChanged.send(secs_t(100.0));
+    m_playbackPositionChanged.send(secs_t(103.0));
+}
+
+/**
+ * @brief daw/main: a selection that ends at the project end still stops at its end
+ */
+TEST_F(PlaybackControllerTests, PlaybackPosition_PlayingSelectionToProjectEnd_Stops)
+{
+    //! [GIVEN] The selection {80, 100} is being played
+    ON_CALL(*m_player, playbackStatus())
+    .WillByDefault(Return(PlaybackStatus::Stopped));
+    setTimeSelection(80.0, 100.0);
+    playSelection();
+
+    ON_CALL(*m_player, playbackStatus())
+    .WillByDefault(Return(PlaybackStatus::Running));
+    ON_CALL(*m_player, playbackRegion())
+    .WillByDefault(Return(PlaybackRegion { secs_t(80.0), secs_t(100.0) }));
+    ON_CALL(*m_player, isLoopRegionActive())
+    .WillByDefault(Return(false));
+
+    //! [GIVEN] Playback position reached the selection end
     ON_CALL(*m_player, playbackPosition())
     .WillByDefault(Return(secs_t(100.0)));
 

@@ -16,6 +16,7 @@
 #include <string>
 #include <vector>
 
+#include "effectbake.h"
 #include "soundfontsubset.h"
 
 class AudacityProject;
@@ -30,10 +31,20 @@ enum class SoundFontMode {
 struct GameMusicOptions {
     SoundFontMode soundFont = SoundFontMode::Trimmed;
     int ticksPerQuarter = 480;
+
+    // daw/main: "Export effects" (TASK-0023): bake track effects into extra instruments of the SoundFont
+    bool bakeEffects = false;
+    int maxBakedInstruments = 4;     //!< variants (instrument + effects + curve amounts), 1..32
+    BakeDetail bakeDetail = BakeDetail::Balanced;
+    double tailSeconds = 4.0;        //!< longest effect tail kept after a note's end
+    bool includeMasterEffects = false;
+    //! Called with 0..1 while baking; return false to cancel
+    std::function<bool(double)> progress;
 };
 
 struct GameMusicResult {
     bool ok = false;
+    bool cancelled = false;
     std::string error;
     std::vector<std::string> files;     //!< UTF-8 paths written
     std::vector<std::string> warnings;  //!< also listed in the manifest

@@ -28,6 +28,9 @@ public:
     static constexpr int ORDER_CONTROL = 2;
     static constexpr int ORDER_NOTE_OFF = 3;
     static constexpr int ORDER_NOTE_ON = 4;
+    //! daw/main: instrument switches between the notes of one tick (baked effects): a switch at
+    //! ORDER_NOTE_SWITCH + 2k, the notes it is for at ORDER_NOTE_SWITCH + 2k + 1
+    static constexpr int ORDER_NOTE_SWITCH = 5;
 
     void meta(uint32_t tick, uint8_t type, const std::vector<uint8_t>& data);
     void text(uint32_t tick, uint8_t type, const std::string& text);
@@ -37,8 +40,8 @@ public:
     void keySignature(uint32_t tick, int sharps, bool minor);
 
     void controlChange(uint32_t tick, int channel, int controller, int value, int order = ORDER_CONTROL);
-    void programChange(uint32_t tick, int channel, int program);
-    void noteOn(uint32_t tick, int channel, int pitch, int velocity);
+    void programChange(uint32_t tick, int channel, int program, int order = ORDER_SETUP);
+    void noteOn(uint32_t tick, int channel, int pitch, int velocity, int order = ORDER_NOTE_ON);
     void noteOff(uint32_t tick, int channel, int pitch);
 
     //! The end-of-track event is at least at this tick (sets the song length, e.g. for looping)

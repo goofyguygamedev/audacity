@@ -177,6 +177,8 @@ private:
 
     bool isEqualToPlaybackPosition(muse::secs_t position) const;
     bool isPlaybackPositionOnTheEndOfProject() const;
+    bool isPlaybackPositionAtOrAfterProjectEnd() const; // daw/main
+    bool playsUpToProjectEnd() const; // daw/main
     bool isPlaybackPositionAtOrAfterPlaybackRegionEnd() const;
     bool isPlaybackStartPositionValid() const;
     bool isSeekPositionValid(const muse::secs_t& seekTime) const;

@@ -214,6 +214,15 @@ void Au3Player::play(std::optional<muse::secs_t> startTime)
                     t1 = latestEnd;
                 }
             }
+            // daw/main: playing up to the end of the project goes on into the empty space after
+            // it (at most PLAYBACK_TAIL_MAX_SECONDS), so effect and synth tails ring out; the
+            // engine stops it once the output has gone quiet. Not with a loop region on.
+            const double contentEnd = tracks.GetEndTime();
+            if (!backwards && !playRegion.Active() && contentEnd > 0.0 && t1 >= contentEnd - 1e-9) {
+                opts.tailFrom = contentEnd;
+                t1 = contentEnd + PLAYBACK_TAIL_MAX_SECONDS;
+                mixerEndTime = std::max(mixerEndTime, t1);
+            }
             opts.mixerEndTime = mixerEndTime;
             ret = doPlayTracks(TrackList::Get(project), t0, t1, opts);
         }
@@ -266,6 +275,7 @@ muse::Ret Au3Player::doPlayTracks(TrackList& trackList, double startTime, double
     engineOptions.isDefaultPolicy = options.isDefaultPolicy;
     engineOptions.sampleRate = ProjectRate::Get(project).GetRate();
     engineOptions.streamStartTime = options.streamStartTime;
+    engineOptions.tailFrom = options.tailFrom;
 
     // daw/main: metronome. Push fresh state on every start: earlier pushes can happen before a
     // project is ready and leave the engine with tempo 0, which renders no clicks.

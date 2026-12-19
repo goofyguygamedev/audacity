@@ -44,6 +44,11 @@ class ExportPreferencesModel : public QObject, public muse::async::Asyncable, pu
     Q_PROPERTY(bool trimBlankSpace READ trimBlankSpace WRITE setTrimBlankSpace NOTIFY trimBlankSpaceChanged)
     Q_PROPERTY(bool trimBlankSpaceEnabled READ trimBlankSpaceEnabled NOTIFY trimBlankSpaceEnabledChanged)
 
+    // daw/main: extra time at the end (see IExportConfiguration::extraEndSeconds)
+    Q_PROPERTY(double extraEndSeconds READ extraEndSeconds WRITE setExtraEndSeconds NOTIFY extraEndSecondsChanged)
+    Q_PROPERTY(bool extraEndSecondsEnabled READ extraEndSecondsEnabled NOTIFY currentProcessChanged)
+    Q_PROPERTY(double maxExtraEndSeconds READ maxExtraEndSeconds CONSTANT)
+
     Q_PROPERTY(bool separateFilesExport READ separateFilesExport NOTIFY currentProcessChanged)
     Q_PROPERTY(bool separateFilesByLabels READ separateFilesByLabels NOTIFY currentProcessChanged)
     Q_PROPERTY(QString fileNamePrefix READ fileNamePrefix WRITE setFileNamePrefix NOTIFY fileNamePrefixChanged)
@@ -91,6 +96,11 @@ public:
     bool trimBlankSpace() const;
     void setTrimBlankSpace(bool trim);
     bool trimBlankSpaceEnabled() const;
+
+    double extraEndSeconds() const;
+    void setExtraEndSeconds(double seconds);
+    bool extraEndSecondsEnabled() const;
+    double maxExtraEndSeconds() const;
 
     bool separateFilesExport() const;
     bool separateFilesByLabels() const;
@@ -149,6 +159,7 @@ signals:
     void processListChanged();
     void trimBlankSpaceChanged();
     void trimBlankSpaceEnabledChanged();
+    void extraEndSecondsChanged();
     void fileNamePrefixChanged();
     void includeNumbersChanged();
     void includeAudioBeforeFirstLabelChanged();

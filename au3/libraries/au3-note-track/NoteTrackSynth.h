@@ -40,6 +40,38 @@ NOTE_TRACK_API void ForgetSoundFont(const std::string& path);
 //! Decodes an Ogg Vorbis blob (an .sf3 sample) to 16-bit PCM, first channel only. Any thread.
 NOTE_TRACK_API bool DecodeVorbis(const uint8_t* data, size_t size, std::vector<int16_t>& out);
 
+//! daw/main: renders notes offline with the same synth settings as playback (FluidSynth's reverb
+//! and chorus included), for baking track effects into instruments in the game music export.
+//! One per thread; not for the audio thread.
+class NOTE_TRACK_API OfflineNoteRenderer
+{
+public:
+    //! Null when the SoundFont can't be loaded
+    static std::unique_ptr<OfflineNoteRenderer> Create(const std::string& soundFontPath, double rate);
+    ~OfflineNoteRenderer();
+
+    OfflineNoteRenderer(const OfflineNoteRenderer&) = delete;
+    OfflineNoteRenderer& operator=(const OfflineNoteRenderer&) = delete;
+
+    double Rate() const { return mRate; }
+    //! As playback picks it: drum kits (bank 128) on channel 10; a missing preset falls back like playback
+    void SetInstrument(int bank, int program);
+    void ControlChange(int controller, int value);
+    void NoteOn(int pitch, int velocity);
+    void NoteOff(int pitch);
+    //! Renders the next `frames` frames into `left` and `right` (overwritten)
+    void Render(size_t frames, float* left, float* right);
+    //! Stops every voice and renders until reverb and chorus are silent, so the next note starts clean
+    void Silence();
+
+private:
+    OfflineNoteRenderer(std::shared_ptr<SynthInstance> synth, double rate);
+
+    std::shared_ptr<SynthInstance> mSynth;
+    double mRate = 44100.0;
+    int mChannel = 0;
+};
+
 //! Plays notes from a MIDI keyboard right away (live monitoring), independent of the transport.
 //! It has its own low-latency output stream on the playback device chosen in audio setup.
 //! All methods are for the main thread; the audio callback only reads a lock-free event queue.

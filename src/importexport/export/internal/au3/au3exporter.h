@@ -82,6 +82,8 @@ private:
     std::vector<SeparateFile> labelFiles(au::au3::Au3Project& project, const std::string& prefix, bool includeNumbers,
                                          bool includeAudioBeforeFirstLabel) const;
     muse::Ret runExport(au::au3::Au3Project& project, const wxFileName& filename, muse::ProgressPtr progress);
+    //! daw/main: seconds of silence added after the end (none for formats that don't write audio)
+    double extraEndSeconds() const;
 
     double m_t0 {};
     double m_t1 {};

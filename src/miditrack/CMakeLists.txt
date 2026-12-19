@@ -43,6 +43,8 @@ set(MODULE_SRC
     ${CMAKE_CURRENT_LIST_DIR}/internal/patternactions.h
     ${CMAKE_CURRENT_LIST_DIR}/internal/midirecorder.cpp
     ${CMAKE_CURRENT_LIST_DIR}/internal/midirecorder.h
+    ${CMAKE_CURRENT_LIST_DIR}/internal/sf2writer.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/internal/sf2writer.h
 
     # Make MIDI instrument from audio (sampler)
     ${CMAKE_CURRENT_LIST_DIR}/internal/sampler/au3sampleinstruments.cpp
@@ -53,6 +55,8 @@ set(MODULE_SRC
     ${CMAKE_CURRENT_LIST_DIR}/internal/sampler/samplesource.h
 
     # Game-engine music export: .mid + trimmed .sf2 + manifest
+    ${CMAKE_CURRENT_LIST_DIR}/internal/gameexport/effectbake.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/internal/gameexport/effectbake.h
     ${CMAKE_CURRENT_LIST_DIR}/internal/gameexport/gamemusicexportplugin.cpp
     ${CMAKE_CURRENT_LIST_DIR}/internal/gameexport/gamemusicexportplugin.h
     ${CMAKE_CURRENT_LIST_DIR}/internal/gameexport/gamemusicpackage.cpp
@@ -82,7 +86,8 @@ target_link_libraries(miditrack PRIVATE
     au3-note-track
     au3-numeric-formats # daw/main: tempo, time signature and key for the game music export
     au3-project
-    au3-realtime-effects # daw/main: live keyboard runs the track's effects
+    au3-realtime-effects # daw/main: live keyboard runs the track's effects; game export bakes them
+    au3-components # daw/main: effect settings, to tell baked effect chains apart
     au3-time-frequency-selection
     au3-wave-track
     au3-track
@@ -95,6 +100,14 @@ target_link_libraries(miditrack PRIVATE
 install(DIRECTORY ${CMAKE_SOURCE_DIR}/share/patterns/
     DESTINATION ${AU4_SHARE_NAME}${AU4_INSTALL_NAME}patterns
     FILES_MATCHING PATTERN "*.mid" PATTERN "library.json" PATTERN "LICENSE-*.txt")  # index + CC BY attribution
+
+# daw/main: the built-in SoundFonts, original synthesized drum kits and instruments (CC0; see
+# share/soundfonts/README.md). Everything else is an optional download (Sound packs window, ADR-0022/0025/0026)
+install(FILES ${CMAKE_SOURCE_DIR}/share/soundfonts/Synth-Drum-Kits.sf3
+    ${CMAKE_SOURCE_DIR}/share/soundfonts/Synth-Drum-Kits.license.txt
+    ${CMAKE_SOURCE_DIR}/share/soundfonts/Synth-Orchestra.sf3
+    ${CMAKE_SOURCE_DIR}/share/soundfonts/Synth-Orchestra.license.txt
+    DESTINATION ${AU4_SHARE_NAME}${AU4_INSTALL_NAME}soundfonts)
 
 if (AU_BUILD_MIDITRACK_TESTS)
     add_subdirectory(tests)

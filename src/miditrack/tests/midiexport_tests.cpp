@@ -13,6 +13,7 @@
 #include "au3-import-export/ExportPluginHelpers.h"
 #include "au3-import-export/ExportUtils.h"
 #include "au3-mixer/Mix.h"
+#include "au3-note-track/MidiLoopRegions.h"
 #include "au3-note-track/NoteTrack.h"
 #include "au3-note-track/NoteTrackSynth.h"
 #include "au3-project/Project.h"
@@ -128,4 +129,41 @@ TEST_F(MidiExportTests, MissingSoundFontExportsSilenceNotNothing)
     auto project = AudacityProject::Create();
     addMidiTrack(*project);
     EXPECT_LT(renderPeak(*project), 1e-6f); // renders (no crash, channels present), but silent
+}
+
+// daw/main: a loop box that ends after its last note (a pattern ending on a rest) is part of the
+// track, so playback and export run to the end of the box
+TEST_F(MidiExportTests, TrackEndsAtItsLastLoopBoxNotItsLastNote)
+{
+    auto project = AudacityProject::Create();
+    NoteTrack* midi = addMidiTrack(*project);
+    EXPECT_NEAR(midi->GetEndTime(), 0.7, 1e-9); // the notes alone
+
+    MidiLoopRegions::Region box;
+    box.start = 0.0;
+    box.end = 2.0;
+    box.loopLength = 2.0;
+    MidiLoopRegions::Get(*midi).regions.push_back(box);
+    EXPECT_NEAR(midi->GetEndTime(), 2.0, 1e-9);
+    EXPECT_NEAR(TrackList::Get(*project).GetEndTime(), 2.0, 1e-9);
+
+    // A box that ends before the last note doesn't shorten the track
+    MidiLoopRegions::Get(*midi).regions.front().end = 0.3;
+    EXPECT_NEAR(midi->GetEndTime(), 0.7, 1e-9);
+}
+
+// daw/main: extra time at the end of an export. The mixer runs to its stop time past the end of
+// every track, feeding silence (so effects can ring out) instead of stopping at the track end.
+TEST_F(MidiExportTests, ExportMixRunsPastTheTrackEndToItsStopTime)
+{
+    auto project = AudacityProject::Create();
+    addMidiTrack(*project);
+    const double rate = 44100.0;
+    const double stop = 0.7 + 3.0;
+    auto mixer = ExportPluginHelpers::CreateMixer(*project, false, 0.0, stop, 2, 4096, true, rate, floatSample, nullptr);
+    size_t frames = 0;
+    for (size_t got = mixer->Process(); got > 0; got = mixer->Process()) {
+        frames += got;
+    }
+    EXPECT_NEAR(static_cast<double>(frames), stop * rate, 2.0);
 }

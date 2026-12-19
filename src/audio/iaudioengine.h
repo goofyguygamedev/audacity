@@ -55,6 +55,9 @@ public:
         std::optional<double> streamStartTime;
         bool soundActivatedRecording = false;
         double soundActivationLevelDb = DEFAULT_SOUND_ACTIVATION_LEVEL_DB;
+        //! daw/main: past this time playback is a ring-out tail that stops once the output is
+        //! quiet (endTime is its limit). Negative: none.
+        double tailFrom = -1.0;
     };
 
     //! Returns a positive stream token on success, 0 otherwise.

@@ -123,6 +123,7 @@ int Au3AudioEngine::startTransport(const TransportSequences& sequences, const do
     au3Options.soundActivationLevelDb = options.soundActivationLevelDb;
     au3Options.rate = options.sampleRate;
     au3Options.leadInTime = options.leadInTime;
+    au3Options.tailFrom = options.tailFrom; // daw/main: ring-out tail
     if (options.crossfadeData) {
         au3Options.pCrossfadeData = options.crossfadeData;
     }

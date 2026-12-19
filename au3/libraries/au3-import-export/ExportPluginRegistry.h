@@ -116,4 +116,6 @@ private:
     };
 
     ExportPlugins mPlugins;
+    // daw/main: the registry id of each entry of mPlugins, so Initialize can run again
+    std::vector<Identifier> mPluginIds;
 };

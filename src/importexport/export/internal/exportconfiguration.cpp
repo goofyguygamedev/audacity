@@ -4,6 +4,8 @@
 
 #include "exportconfiguration.h"
 
+#include <algorithm>
+
 #include "global/settings.h"
 
 #include "log.h"
@@ -14,6 +16,7 @@ static const std::string module_name("export");
 
 static const muse::Settings::Key EXPORT_PROCESS(module_name, "importexport/process");
 static const muse::Settings::Key EXPORT_TRIM_BLANK_SPACE(module_name, "importexport/trimBlankSpace");
+static const muse::Settings::Key EXPORT_EXTRA_END_SECONDS(module_name, "importexport/daw/extraEndSeconds"); // daw/main
 static const muse::Settings::Key EXPORT_INCLUDE_NUMBERS(module_name, "importexport/includeNumbers");
 static const muse::Settings::Key EXPORT_INCLUDE_AUDIO_BEFORE_FIRST_LABEL(module_name, "importexport/includeAudioBeforeFirstLabel");
 static const muse::Settings::Key EXPORT_ASK_LOCATION_TYPE(module_name, "importexport/askExportLocationType");
@@ -61,6 +64,12 @@ void ExportConfiguration::init()
     muse::settings()->setDefaultValue(EXPORT_TRIM_BLANK_SPACE, muse::Val(false));
     muse::settings()->valueChanged(EXPORT_TRIM_BLANK_SPACE).onReceive(nullptr, [this] (const muse::Val&) {
         m_trimBlankSpaceChanged.notify();
+    });
+
+    // daw/main: extra time at the end
+    muse::settings()->setDefaultValue(EXPORT_EXTRA_END_SECONDS, muse::Val(0.0));
+    muse::settings()->valueChanged(EXPORT_EXTRA_END_SECONDS).onReceive(nullptr, [this] (const muse::Val&) {
+        m_extraEndSecondsChanged.notify();
     });
 
     muse::settings()->setDefaultValue(EXPORT_INCLUDE_NUMBERS, muse::Val(false));
@@ -251,6 +260,21 @@ void ExportConfiguration::setTrimBlankSpace(bool trim)
 muse::async::Notification ExportConfiguration::trimBlankSpaceChanged() const
 {
     return m_trimBlankSpaceChanged;
+}
+
+double ExportConfiguration::extraEndSeconds() const
+{
+    return std::clamp(muse::settings()->value(EXPORT_EXTRA_END_SECONDS).toDouble(), 0.0, MAX_EXTRA_END_SECONDS);
+}
+
+void ExportConfiguration::setExtraEndSeconds(double seconds)
+{
+    muse::settings()->setSharedValue(EXPORT_EXTRA_END_SECONDS, muse::Val(std::clamp(seconds, 0.0, MAX_EXTRA_END_SECONDS)));
+}
+
+muse::async::Notification ExportConfiguration::extraEndSecondsChanged() const
+{
+    return m_extraEndSecondsChanged;
 }
 
 bool ExportConfiguration::includeNumbers() const
