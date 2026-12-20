@@ -32,6 +32,9 @@ struct NewSongTrack {
     double volumeDb = 0.0;
     double pan = 0.0;           //!< -1..1
     std::vector<NewSongClip> clips;
+    //! Notes and boxes that don't come from pattern files, next to the clips: in project seconds, used as they are
+    MidiNotes notes;
+    std::vector<MidiRegion> regions;
 };
 
 struct NewSong {

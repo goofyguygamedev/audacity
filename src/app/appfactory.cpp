@@ -41,6 +41,7 @@
 #include "musiclibrary/musiclibrarymodule.h" // daw/main
 #include "soundpacks/soundpacksmodule.h" // daw/main
 #include "songgen/songgenmodule.h" // daw/main
+#include "songtomidi/songtomidimodule.h" // daw/main
 #endif
 #include "framework/workspace/workspacemodule.h"
 
@@ -199,6 +200,7 @@ std::shared_ptr<muse::IApplication> AppFactory::newGuiApp(const std::shared_ptr<
     app->addModule(new au::musiclibrary::MusicLibraryModule());
     app->addModule(new au::soundpacks::SoundPacksModule()); // daw/main: optional sound packs
     app->addModule(new au::songgen::SongGenModule()); // daw/main: random songs
+    app->addModule(new au::songtomidi::SongToMidiModule()); // daw/main: audio to MIDI
 #endif
     app->addModule(new au::trackedit::TrackeditModule());
     app->addModule(new au::macromanager::MacroManagerModule());

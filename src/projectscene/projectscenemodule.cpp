@@ -67,6 +67,7 @@
 #include "view/sampler/sampledinstrumentsmodel.h" // daw/main
 #include "view/soundpacks/soundpacksmodel.h" // daw/main
 #include "view/randomsong/randomsongmodel.h" // daw/main
+#include "view/converttomidi/converttomidimodel.h" // daw/main
 #include "view/tracksitemsview/wavepainterproxy.h"
 #include "view/tracksitemsview/au3/connectingdotspainter.h"
 #include "view/tracksitemsview/au3/minmaxrmspainter.h"
@@ -152,6 +153,8 @@ void ProjectSceneModule::resolveImports()
                            "Audacity/ProjectScene/soundpacks/SoundPacksDialog.qml");
         ir->registerQmlUri(muse::Uri("audacity://projectscene/randomsong"), // daw/main: random songs (ADR-0023)
                            "Audacity/ProjectScene/randomsong/RandomSongDialog.qml");
+        ir->registerQmlUri(muse::Uri("audacity://projectscene/converttomidi"), // daw/main: audio to MIDI (ADR-0029)
+                           "Audacity/ProjectScene/converttomidi/ConvertToMidiDialog.qml");
     }
 
     auto cr = globalIoc()->resolve<muse::rcommand::ICommandsRegister>(mname);
@@ -231,6 +234,7 @@ void ProjectSceneModule::registerUiTypes()
     qmlRegisterType<SampledInstrumentsModel>("Audacity.ProjectScene", 1, 0, "SampledInstrumentsModel"); // daw/main
     qmlRegisterType<SoundPacksModel>("Audacity.ProjectScene", 1, 0, "SoundPacksModel"); // daw/main
     qmlRegisterType<RandomSongModel>("Audacity.ProjectScene", 1, 0, "RandomSongModel"); // daw/main
+    qmlRegisterType<ConvertToMidiModel>("Audacity.ProjectScene", 1, 0, "ConvertToMidiModel"); // daw/main
     qmlRegisterType<SplitToolController>("Audacity.ProjectScene", 1, 0, "SplitToolController");
     qmlRegisterType<DropController>("Audacity.ProjectScene", 1, 0, "DropController");
     qmlRegisterType<LabelsTableViewModel>("Audacity.ProjectScene", 1, 0, "LabelsTableViewModel");

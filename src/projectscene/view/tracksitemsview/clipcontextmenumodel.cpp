@@ -9,6 +9,7 @@
 
 #include "projectscene/projectscenecommands.h"
 #include "miditrack/miditrackcommands.h" // daw/main
+#include "songtomidi/songtomidicommands.h" // daw/main
 #include "../effectcurves/effectcurvemenu.h" // daw/main
 #include "spectrogram/spectrogramcommands.h"
 #include "trackedit/dom/track.h"
@@ -96,6 +97,11 @@ void ClipContextMenuModel::load()
                 { miditrack::MIDITRACK_TRACK_ID_PARAM, Val(static_cast<int64_t>(m_clipKey.key.trackId)) },
                 { miditrack::MIDITRACK_START_PARAM, Val(clip.startTime) },
                 { miditrack::MIDITRACK_END_PARAM, Val(clip.endTime) },
+            })));
+            items.push_back(makeMenuItem(make_query(songtomidi::SONGTOMIDI_CONVERT_COMMAND, {
+                { songtomidi::SONGTOMIDI_TRACK_ID_PARAM, Val(static_cast<int64_t>(m_clipKey.key.trackId)) },
+                { songtomidi::SONGTOMIDI_START_PARAM, Val(clip.startTime) },
+                { songtomidi::SONGTOMIDI_END_PARAM, Val(clip.endTime) },
             })));
         }
     }

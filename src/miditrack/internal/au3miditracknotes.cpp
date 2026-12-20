@@ -412,8 +412,8 @@ muse::RetVal<std::vector<au::trackedit::TrackId> > Au3MidiTrackNotes::buildSong(
 
     std::vector<trackedit::TrackId> created;
     for (const NewSongTrack& spec : song.tracks) {
-        MidiNotes notes;
-        MidiRegions regions;
+        MidiNotes notes = spec.notes;
+        MidiRegions regions = spec.regions;
         for (const NewSongClip& clip : spec.clips) {
             muse::Ret ret;
             const MidiNotes* pattern = patternFile(clip.path, ret);

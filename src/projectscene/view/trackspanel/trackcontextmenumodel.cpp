@@ -4,6 +4,7 @@
 #include "trackcontextmenumodel.h"
 
 #include "miditrack/miditrackcommands.h" // daw/main
+#include "songtomidi/songtomidicommands.h" // daw/main
 
 #include <algorithm>
 
@@ -74,6 +75,7 @@ MenuItemList TrackContextMenuModel::makeStereoTrackItems()
         makeMenu(muse::TranslatableString("trackcontextmenu", "Meters && monitoring"), makeMeterMonitoringItems()),
         makeLockItem(miditrack::MIDITRACK_TOGGLE_KEY_LOCK_COMMAND), // daw/main
         makeLockItem(miditrack::MIDITRACK_SAMPLE_TO_INSTRUMENT_COMMAND), // daw/main: same trackId query
+        makeLockItem(songtomidi::SONGTOMIDI_CONVERT_COMMAND), // daw/main: same trackId query
         makeSeparator(),
         makeMenuItem(trackedit::TRACKEDIT_TRACK_SWAP_CHANNELS_COMMAND),
         makeMenuItem(trackedit::TRACKEDIT_TRACK_SPLIT_STEREO_TO_LR_COMMAND),
@@ -102,6 +104,7 @@ MenuItemList TrackContextMenuModel::makeMonoTrackItems()
         makeMenu(muse::TranslatableString("trackcontextmenu", "Meters && monitoring"), makeMeterMonitoringItems()),
         makeLockItem(miditrack::MIDITRACK_TOGGLE_KEY_LOCK_COMMAND), // daw/main
         makeLockItem(miditrack::MIDITRACK_SAMPLE_TO_INSTRUMENT_COMMAND), // daw/main: same trackId query
+        makeLockItem(songtomidi::SONGTOMIDI_CONVERT_COMMAND), // daw/main: same trackId query
         makeSeparator(),
         makeMenuItem(trackedit::TRACKEDIT_TRACK_MAKE_STEREO_COMMAND),
         makeSeparator(),

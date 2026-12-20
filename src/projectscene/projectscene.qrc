@@ -94,5 +94,6 @@
         <file>qml/Audacity/ProjectScene/sampler/SampledInstrumentsDialog.qml</file>
         <file>qml/Audacity/ProjectScene/soundpacks/SoundPacksDialog.qml</file>
         <file>qml/Audacity/ProjectScene/randomsong/RandomSongDialog.qml</file>
+        <file>qml/Audacity/ProjectScene/converttomidi/ConvertToMidiDialog.qml</file>
     </qresource>
 </RCC>

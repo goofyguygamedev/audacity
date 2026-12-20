@@ -95,6 +95,10 @@ if (MUSE_MODULE_MIDI) # daw/main: random song generator (ADR-0023); needs miditr
     set(AU_BUILD_SONGGEN_TESTS ${MUSE_ENABLE_UNIT_TESTS})
     add_subdirectory(songgen)
 endif()
+if (MUSE_MODULE_MIDI) # daw/main: audio to MIDI (ADR-0029); needs miditrack
+    set(AU_BUILD_SONGTOMIDI_TESTS ${MUSE_ENABLE_UNIT_TESTS})
+    add_subdirectory(songtomidi)
+endif()
 
 add_subdirectory(importexport)
 
