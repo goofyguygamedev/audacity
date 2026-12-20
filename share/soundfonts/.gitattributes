@@ -1,0 +1,3 @@
+# daw/main: binary; line-ending conversion would damage them
+*.sf2 binary
+*.sf3 binary
