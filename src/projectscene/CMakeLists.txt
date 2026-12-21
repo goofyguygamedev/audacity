@@ -259,6 +259,8 @@ set(MODULE_SRC
     ${CMAKE_CURRENT_LIST_DIR}/view/randomsong/randomsongmodel.h
     ${CMAKE_CURRENT_LIST_DIR}/view/converttomidi/converttomidimodel.cpp
     ${CMAKE_CURRENT_LIST_DIR}/view/converttomidi/converttomidimodel.h
+    ${CMAKE_CURRENT_LIST_DIR}/view/voicemidi/voicesettingsmodel.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/view/voicemidi/voicesettingsmodel.h
 
     ${CMAKE_CURRENT_LIST_DIR}/view/trackruler/dblogmonoruler.cpp
     ${CMAKE_CURRENT_LIST_DIR}/view/trackruler/dblogmonoruler.h
@@ -310,6 +312,7 @@ set(MODULE_LINK
         soundpacks # daw/main: the Sound packs window (ADR-0022)
         songgen # daw/main: the Create random song panel (ADR-0023)
         songtomidi # daw/main: the Convert to MIDI dialog (ADR-0029)
+        voicemidi # daw/main: the Voice settings popup (ADR-0030)
         Qt::Quick
 )
 

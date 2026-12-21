@@ -125,9 +125,14 @@ bool MidiLiveMonitor::setPreviewSound(const std::string& soundFontPath)
     if (!soundFontPath.empty()) {
         m_preview = true;
         // Forget the track's sound, so update() reloads it after the preview
+        const bool hadTrack = m_track != trackedit::INVALID_TRACK;
         m_track = trackedit::INVALID_TRACK;
         m_soundFont.clear();
-        return synth.SetSound(soundFontPath, 0, 0);
+        const bool ok = synth.SetSound(soundFontPath, 0, 0);
+        if (hadTrack) {
+            m_monitoredTrackChanged.notify();
+        }
+        return ok;
     }
     if (m_preview) {
         m_preview = false;
@@ -148,6 +153,7 @@ void MidiLiveMonitor::deinit()
     if (m_track != trackedit::INVALID_TRACK) {
         LiveSynth::Get().SetSound(std::string(), 0, 0);
         m_track = trackedit::INVALID_TRACK;
+        m_monitoredTrackChanged.notify();
     }
 }
 
@@ -165,6 +171,15 @@ void MidiLiveMonitor::subscribeToProject()
 }
 
 void MidiLiveMonitor::update()
+{
+    const trackedit::TrackId before = m_track;
+    updateSound();
+    if (m_track != before) {
+        m_monitoredTrackChanged.notify();
+    }
+}
+
+void MidiLiveMonitor::updateSound()
 {
     if (m_preview) {
         return;

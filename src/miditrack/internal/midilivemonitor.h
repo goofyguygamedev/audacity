@@ -20,9 +20,10 @@ class QTimer;
 #include "../imidiinputdevices.h"
 #include "../imidilibrary.h"
 #include "../imiditracknotes.h"
+#include "../imidilivemonitor.h"
 
 namespace au::miditrack {
-class MidiLiveMonitor : public muse::async::Asyncable, public muse::Contextable
+class MidiLiveMonitor : public IMidiLiveMonitor, public muse::async::Asyncable, public muse::Contextable
 {
     muse::GlobalInject<IMidiInputDevices> midiInputDevices;
     muse::GlobalInject<IMidiLibrary> midiLibrary;
@@ -45,9 +46,14 @@ public:
     //! @return false if the sound couldn't be loaded
     bool setPreviewSound(const std::string& soundFontPath);
 
+    // daw/main: IMidiLiveMonitor (ADR-0030)
+    trackedit::TrackId monitoredTrack() const override { return m_track; }
+    muse::async::Notification monitoredTrackChanged() const override { return m_monitoredTrackChanged; }
+
 private:
-    //! Re-evaluate which track is highlighted and load its sound
+    //! Re-evaluate which track is highlighted and load its sound; tells when the track changed
     void update();
+    void updateSound();
     void subscribeToProject();
     //! daw/main: give the live stream copies of the highlighted track's (and the master's) realtime
     //! effects, and keep their settings in step (polled, so adds/removes/undo/bypass all follow)
@@ -60,5 +66,6 @@ private:
     int m_bank = -1;
     int m_program = -1;
     bool m_preview = false;
+    muse::async::Notification m_monitoredTrackChanged;
 };
 }

@@ -96,6 +96,9 @@ private:
     static void writeRegions(NoteTrack& track, const MidiRegions& regions);
 
     void commit(trackedit::TrackId trackId, const std::string& longName, const std::string& shortName);
+    //! Playing MIDI sequences take the track's current notes (all MIDI tracks for INVALID_TRACK), then
+    //! notesChanged is sent. Every note change goes through here, so edits are heard while playing.
+    void notifyNotesChanged(trackedit::TrackId trackId);
     au3::Au3Track* findTrack(trackedit::TrackId trackId) const;
 
     //! Tracks follow the project key and tempo (unless locked). Called from inside the key/tempo

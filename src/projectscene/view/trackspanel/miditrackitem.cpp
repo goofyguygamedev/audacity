@@ -204,6 +204,7 @@ void MidiTrackItem::init(const trackedit::Track& track)
         trackInputs()->trackInputChanged().onReceive(this, [this](trackedit::TrackId id) {
             if (id == trackId()) {
                 emit armedChanged();
+                emit inputDevicesChanged(); // daw/main: the voice input is a track input (ADR-0030)
             }
         }, muse::async::Asyncable::Mode::SetReplace);
     }
@@ -1394,11 +1395,22 @@ QVariantList MidiTrackItem::inputDevices() const
         const QString name = QString::fromStdString(device.name);
         result << entry(name, name);
     }
+    // daw/main: hum or sing and this track plays it (ADR-0030); always the last entry
+    //: MIDI track input dropdown entry: the track plays what is hummed or sung into the microphone
+    result << entry(muse::qtrc("projectscene", "Voice (microphone)"), QStringLiteral("voice"));
     return result;
+}
+
+bool MidiTrackItem::voiceInput() const
+{
+    return trackInputs() && trackInputs()->trackInput(trackId()).kind == record::TrackInputKind::Microphone;
 }
 
 int MidiTrackItem::inputDeviceIndex() const
 {
+    if (voiceInput()) {
+        return static_cast<int>(midiInputDevices() ? midiInputDevices()->devices().size() : 0) + 1;
+    }
     if (m_chosenDevice.empty() || !midiInputDevices()) {
         return 0;
     }
@@ -1417,6 +1429,16 @@ void MidiTrackItem::setInputDeviceIndex(int index)
         return;
     }
     const auto devices = midiInputDevices()->devices();
+    // daw/main: the entry after the MIDI devices is the voice (ADR-0030), stored as a microphone input
+    const bool voice = index == static_cast<int>(devices.size()) + 1;
+    if (trackInputs() && voice != voiceInput()) {
+        trackInputs()->setTrackInput(trackId(), voice ? record::TrackInput { record::TrackInputKind::Microphone, std::string() }
+                                     : record::TrackInput {});
+    }
+    if (voice) {
+        emit inputDevicesChanged();
+        return;
+    }
     m_chosenDevice = (index > 0 && index <= static_cast<int>(devices.size())) ? devices[index - 1].name : std::string();
     midiInputDevices()->setCurrentDevice(m_chosenDevice);
     emit inputDevicesChanged();

@@ -68,6 +68,7 @@ void Au3Record::addMidiPlayback(Au3Project& project, TransportSequences& sequenc
     for (const NoteTrack* track : Au3TrackList::Get(project).Any<const NoteTrack>()) {
         const std::string soundFont = midiLibrary()->resolveSoundFont(MidiTrackSound::Get(*track).soundFont);
         if (auto seq = NoteTrackSynthSequence::Create(*track, soundFont, rate)) {
+            NoteTrackSynthSequence::FollowEdits(seq); // edits while playing are heard
             sequences.playbackSequences.push_back(std::move(seq));
         }
     }

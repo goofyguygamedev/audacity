@@ -445,22 +445,64 @@ TrackItem {
                         }
                     }
 
-                    StyledDropdown {
-                        id: inputDropdown
-
+                    RowLayout {
                         Layout.fillWidth: true
+                        spacing: 4
 
-                        model: Boolean(root.item) ? root.item.inputDevices : []
-                        currentIndex: Boolean(root.item) ? root.item.inputDeviceIndex : 0
+                        StyledDropdown {
+                            id: inputDropdown
 
-                        navigation.panel: root.headerNavigationPanel
-                        navigation.order: root.headerTrailingControlsNavigationEnd + 3
-                        //: Accessibility name of the MIDI track input device dropdown
-                        navigation.accessible.name: qsTrc("projectscene", "MIDI input device")
+                            Layout.fillWidth: true
 
-                        onActivated: function (index, value) {
-                            if (Boolean(root.item)) {
-                                root.item.inputDeviceIndex = index
+                            model: Boolean(root.item) ? root.item.inputDevices : []
+                            currentIndex: Boolean(root.item) ? root.item.inputDeviceIndex : 0
+
+                            navigation.panel: root.headerNavigationPanel
+                            navigation.order: root.headerTrailingControlsNavigationEnd + 3
+                            //: Accessibility name of the MIDI track input device dropdown
+                            navigation.accessible.name: qsTrc("projectscene", "MIDI input device")
+
+                            onActivated: function (index, value) {
+                                if (Boolean(root.item)) {
+                                    root.item.inputDeviceIndex = index
+                                }
+                            }
+                        }
+
+                        // daw/main: Voice settings (ADR-0030), only while the input is the voice
+                        FlatButton {
+                            id: voiceSettingsButton
+
+                            Layout.preferredWidth: 28
+                            Layout.preferredHeight: 28
+                            visible: Boolean(root.item) && root.item.voiceInput
+                            icon: IconCode.SETTINGS_COG
+                            //: Tooltip of the button that opens the voice input settings of a MIDI track
+                            toolTipTitle: qsTrc("projectscene", "Voice settings")
+
+                            navigation.panel: root.headerNavigationPanel
+                            navigation.order: root.headerTrailingControlsNavigationEnd + 4
+
+                            onClicked: {
+                                if (voicePopupLoader.active && voicePopupLoader.item && voicePopupLoader.item.isOpened) {
+                                    voicePopupLoader.item.close()
+                                    return
+                                }
+                                voicePopupLoader.active = true
+                                voicePopupLoader.item.open()
+                            }
+
+                            // Made on open and destroyed on close (never keep muse popups alive)
+                            Loader {
+                                id: voicePopupLoader
+
+                                active: false
+                                sourceComponent: VoiceSettingsPopup {
+                                    placementPolicies: PopupView.PreferLeft
+                                    onClosed: Qt.callLater(function () {
+                                        voicePopupLoader.active = false
+                                    })
+                                }
                             }
                         }
                     }
@@ -474,7 +516,7 @@ TrackItem {
                         toolTipDescription: qsTrc("projectscene", "Opens effects panel")
 
                         navigation.panel: root.headerNavigationPanel
-                        navigation.order: root.headerTrailingControlsNavigationEnd + 4
+                        navigation.order: root.headerTrailingControlsNavigationEnd + 5
 
                         onClicked: {
                             root.openEffectsRequested()

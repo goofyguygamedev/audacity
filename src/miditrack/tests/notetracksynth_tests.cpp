@@ -9,6 +9,8 @@
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
+#include <memory>
+#include <tuple>
 #include <vector>
 
 #include "au3-note-track/NoteTrack.h"
@@ -360,4 +362,196 @@ TEST(NoteTrackSynth, SoundPackPresetsPlayCleanlyAndHeldOnesLoop)
     if (checked == 0) {
         GTEST_SKIP() << "no .sf3 packs in " << dir.string();
     }
+}
+
+// ---- daw/main: edits while playing are heard (NoteTrackSynthSequence::FollowEdits / UpdateLiveNotes)
+
+namespace {
+constexpr double LIVE_RATE = 44100.0;
+
+void setNotes(NoteTrack& track, std::initializer_list<std::tuple<float, double, double>> notes) // pitch, start, end
+{
+    auto seq = std::make_unique<Alg_seq>();
+    seq->convert_to_seconds();
+    double end = 0;
+    int id = 0;
+    for (const auto& [pitch, start, stop] : notes) {
+        seq->add_event(seq->create_note(start, 0, id++, pitch, 100.f, stop - start), 0);
+        end = std::max(end, stop);
+    }
+    seq->set_dur(end);
+    track.SetSequence(std::move(seq));
+    track.MoveTo(0.0);
+}
+
+//! Reads a sequence forward block by block, like the mixer
+struct Player {
+    std::shared_ptr<NoteTrackSynthSequence> seq;
+    sampleCount pos = 0;
+    std::vector<float> lastRead; //!< left channel of the last playTo
+    //! RMS of the left channel from the current position up to `untilSeconds`
+    double playTo(double untilSeconds)
+    {
+        std::vector<float> left(1024), right(1024);
+        float* bufs[] = { left.data(), right.data() };
+        double sum = 0;
+        size_t count = 0;
+        const sampleCount until = static_cast<long long>(untilSeconds * LIVE_RATE);
+        lastRead.clear();
+        while (pos < until) {
+            const size_t len = std::min<size_t>(1024, (until - pos).as_size_t());
+            EXPECT_TRUE(seq->GetFloats(0, 2, bufs, pos, len));
+            for (size_t i = 0; i < len; ++i) {
+                sum += double(left[i]) * left[i];
+            }
+            lastRead.insert(lastRead.end(), left.begin(), left.begin() + static_cast<std::ptrdiff_t>(len));
+            count += len;
+            pos += len;
+        }
+        return count ? std::sqrt(sum / count) : 0.0;
+    }
+};
+
+//! Amplitude of one frequency in a block (Goertzel)
+double toneLevel(const std::vector<float>& v, double hz)
+{
+    const double w = 2.0 * 3.14159265358979323846 * hz / LIVE_RATE;
+    const double c = 2.0 * std::cos(w);
+    double s1 = 0, s2 = 0;
+    for (float x : v) {
+        const double s0 = x + c * s1 - s2;
+        s2 = s1;
+        s1 = s0;
+    }
+    return v.empty() ? 0 : std::sqrt(std::max(0.0, s1 * s1 + s2 * s2 - c * s1 * s2)) / v.size();
+}
+
+std::shared_ptr<NoteTrackSynthSequence> following(const NoteTrack& track, const std::string& path)
+{
+    auto seq = NoteTrackSynthSequence::Create(track, path, LIVE_RATE);
+    NoteTrackSynthSequence::FollowEdits(seq);
+    return seq;
+}
+}
+
+TEST(NoteTrackSynthLive, NoteAddedWhilePlayingIsHeard)
+{
+    const std::string path = soundFont("GeneralUser-GS.sf2");
+    if (path.empty()) {
+        GTEST_SKIP() << "GeneralUser-GS.sf2 not downloaded";
+    }
+    auto list = TrackList::Create(nullptr);
+    NoteTrack* track = list->Add(std::make_shared<NoteTrack>());
+    Player live { following(*track, path) };
+    Player frozen { NoteTrackSynthSequence::Create(*track, path, LIVE_RATE) }; // made before the edit, doesn't follow
+    ASSERT_TRUE(live.seq && frozen.seq);
+    EXPECT_TRUE(NoteTrackSynthSequence::HasLiveSequences());
+
+    EXPECT_LT(live.playTo(0.5), 1e-5);
+    frozen.playTo(0.5);
+
+    setNotes(*track, { { 60.f, 1.0, 1.5 } });
+    NoteTrackSynthSequence::UpdateLiveNotes(*track);
+    EXPECT_NEAR(live.seq->GetEndTime(), 1.5 + 2.0, 1e-9); // the mixer reads the new end
+
+    EXPECT_LT(live.playTo(1.0), 1e-5);
+    EXPECT_GT(live.playTo(1.5), 0.01);
+    EXPECT_LT(frozen.playTo(1.5), 1e-5);
+}
+
+TEST(NoteTrackSynthLive, RemovedNoteStopsAndTheOthersPlayOnUntouched)
+{
+    const std::string path = soundFont("GeneralUser-GS.sf2");
+    if (path.empty()) {
+        GTEST_SKIP() << "GeneralUser-GS.sf2 not downloaded";
+    }
+    auto list = TrackList::Create(nullptr);
+    NoteTrack* track = list->Add(std::make_shared<NoteTrack>());
+    setNotes(*track, { { 60.f, 0.1, 4.0 }, { 67.f, 0.1, 4.0 } });
+    Player live { following(*track, path) };
+    ASSERT_TRUE(live.seq);
+
+    // Same note 60, but 67 never there: what the live one should sound like once 67 has died away
+    auto onlyLow = std::make_shared<NoteTrack>();
+    setNotes(*onlyLow, { { 60.f, 0.1, 4.0 } });
+    Player reference { NoteTrackSynthSequence::Create(*onlyLow, path, LIVE_RATE) };
+    // Both notes all along
+    auto both = std::make_shared<NoteTrack>();
+    setNotes(*both, { { 60.f, 0.1, 4.0 }, { 67.f, 0.1, 4.0 } });
+    Player unchanged { NoteTrackSynthSequence::Create(*both, path, LIVE_RATE) };
+
+    live.playTo(1.0);
+    reference.playTo(1.0);
+    unchanged.playTo(1.0);
+
+    setNotes(*track, { { 60.f, 0.1, 4.0 } });
+    NoteTrackSynthSequence::UpdateLiveNotes(*track);
+
+    live.playTo(2.5);
+    reference.playTo(2.5);
+    unchanged.playTo(2.5);
+    const double liveLevel = live.playTo(3.0);
+    const double referenceLevel = reference.playTo(3.0);
+    const double unchangedLevel = unchanged.playTo(3.0);
+    ASSERT_GT(referenceLevel, 1e-4);
+    // 60 wasn't struck again (a re-strike would be louder than the reference)
+    EXPECT_NEAR(liveLevel / referenceLevel, 1.0, 0.15);
+    (void)unchangedLevel;
+    // 67 (G4, 392 Hz: not an overtone of C4) has stopped: far less of it than where it plays on
+    const double g4 = 391.995;
+    const double liveG4 = toneLevel(live.lastRead, g4);
+    const double unchangedG4 = toneLevel(unchanged.lastRead, g4);
+    ASSERT_GT(unchangedG4, 1e-5);
+    EXPECT_LT(liveG4, unchangedG4 * 0.1) << liveG4 << " vs " << unchangedG4;
+}
+
+TEST(NoteTrackSynthLive, NoteMovedUnderThePlayPositionStarts)
+{
+    const std::string path = soundFont("GeneralUser-GS.sf2");
+    if (path.empty()) {
+        GTEST_SKIP() << "GeneralUser-GS.sf2 not downloaded";
+    }
+    auto list = TrackList::Create(nullptr);
+    NoteTrack* track = list->Add(std::make_shared<NoteTrack>());
+    setNotes(*track, { { 60.f, 3.0, 4.0 } });
+    Player live { following(*track, path) };
+    ASSERT_TRUE(live.seq);
+
+    EXPECT_LT(live.playTo(1.0), 1e-5);
+    setNotes(*track, { { 60.f, 0.5, 2.5 } }); // now under the play position
+    NoteTrackSynthSequence::UpdateLiveNotes(*track);
+    EXPECT_GT(live.playTo(1.2), 0.01);
+    // and the old place stays empty once it has rung out
+    live.playTo(3.0);
+    EXPECT_LT(live.playTo(4.0), 0.002);
+}
+
+TEST(NoteTrackSynthLive, OnlyTheSameTrackOrItsUndoCopyIsFollowed)
+{
+    const std::string path = soundFont("GeneralUser-GS.sf2");
+    if (path.empty()) {
+        GTEST_SKIP() << "GeneralUser-GS.sf2 not downloaded";
+    }
+    auto list = TrackList::Create(nullptr);
+    NoteTrack* a = list->Add(std::make_shared<NoteTrack>());
+    NoteTrack* b = list->Add(std::make_shared<NoteTrack>());
+    ASSERT_NE(a->GetId(), b->GetId());
+    Player live { following(*a, path) };
+    ASSERT_TRUE(live.seq);
+
+    // Another track's edit isn't heard on this one
+    setNotes(*b, { { 60.f, 0.5, 1.0 } });
+    NoteTrackSynthSequence::UpdateLiveNotes(*b);
+    EXPECT_LT(live.playTo(1.0), 1e-5);
+
+    // Undo puts a copy (same id) in the track's place: its notes are followed
+    auto copy = std::static_pointer_cast<NoteTrack>(a->Duplicate());
+    ASSERT_EQ(copy->GetId(), a->GetId());
+    setNotes(*copy, { { 64.f, 1.2, 1.8 } });
+    NoteTrackSynthSequence::UpdateLiveNotes(*copy);
+    EXPECT_LT(live.playTo(1.2), 1e-5);
+    EXPECT_GT(live.playTo(1.8), 0.01);
+
+    live.seq.reset();
+    EXPECT_FALSE(NoteTrackSynthSequence::HasLiveSequences()); // the entry died with its playback
 }

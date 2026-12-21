@@ -282,6 +282,25 @@ std::shared_ptr<NoteTrackSynthSequence> NoteTrackSynthSequence::Create(const Not
     std::shared_ptr<NoteTrackSynthSequence> result(
         new NoteTrackSynthSequence(track.SharedPointer<const NoteTrack>(), synth, rate));
 
+    // daw/main: a track without notes still plays (silence), so a MIDI-only take on an empty
+    // MIDI track has a playback stream to run on
+    result->mScore = MakeScore(track, rate);
+    result->mStartTime = track.GetStartTime();
+    result->mEndTime.store(result->mScore->endTime);
+
+    // The track's instrument (changes while playing are picked up in Render)
+    const MidiTrackSound& sound = MidiTrackSound::Get(track);
+    result->ApplyInstrument(sound.bank, sound.program);
+
+    result->mLeft.resize(INITIAL_RENDER_FRAMES);
+    result->mRight.resize(INITIAL_RENDER_FRAMES);
+    return result;
+}
+
+std::shared_ptr<const NoteTrackSynthSequence::Score> NoteTrackSynthSequence::MakeScore(const NoteTrack& track, double rate)
+{
+    auto score = std::make_shared<Score>();
+
     // Copy the notes (main thread): the audio thread must not touch the Allegro sequence
     const double origin = track.GetStartTime();
     Alg_seq& seq = track.GetSeq();
@@ -299,27 +318,18 @@ std::shared_ptr<NoteTrackSynthSequence> NoteTrackSynthSequence::Create(const Not
         const auto pitch = static_cast<uint8_t>(std::clamp(static_cast<int>(note->pitch + 0.5), 0, 127));
         const auto velocity = static_cast<uint8_t>(std::clamp(static_cast<int>(note->loud + 0.5), 1, 127));
         const Note n { static_cast<int64_t>(start * rate + 0.5), static_cast<int64_t>(end * rate + 0.5), pitch, velocity };
-        result->mNotes.push_back(n);
-        result->mEvents.push_back({ n.start, 1, pitch, velocity });
-        result->mEvents.push_back({ n.end, 0, pitch, 0 });
+        score->notes.push_back(n);
+        score->events.push_back({ n.start, 1, pitch, velocity });
+        score->events.push_back({ n.end, 0, pitch, 0 });
         lastEnd = std::max(lastEnd, end);
     }
     iter.end();
 
-    // daw/main: a track without notes still plays (silence), so a MIDI-only take on an empty
-    // MIDI track has a playback stream to run on
-
     // Note-offs before note-ons at the same sample, so repeated notes retrigger
-    std::stable_sort(result->mEvents.begin(), result->mEvents.end(), [](const Event& a, const Event& b) {
+    std::stable_sort(score->events.begin(), score->events.end(), [](const Event& a, const Event& b) {
         return a.sample != b.sample ? a.sample < b.sample : a.on < b.on;
     });
-
-    result->mStartTime = origin;
-    result->mEndTime = lastEnd + RELEASE_TAIL_SECONDS;
-
-    // The track's instrument (changes while playing are picked up in Render)
-    const MidiTrackSound& sound = MidiTrackSound::Get(track);
-    result->ApplyInstrument(sound.bank, sound.program);
+    score->endTime = lastEnd + RELEASE_TAIL_SECONDS;
 
     // Loop box fades
     auto toSpline = [](const std::vector<double>& points) {
@@ -332,26 +342,119 @@ std::shared_ptr<NoteTrackSynthSequence> NoteTrackSynthSequence::Create(const Not
     };
     for (const auto& r : MidiLoopRegions::Get(track).regions) {
         if (r.fadeIn > 0.0) {
-            result->mFades.push_back({ static_cast<int64_t>(r.start * rate + 0.5), std::max<int64_t>(1, static_cast<int64_t>(r.fadeIn * rate)),
-                                       true, toSpline(r.fadeInCurve) });
+            score->fades.push_back({ static_cast<int64_t>(r.start * rate + 0.5), std::max<int64_t>(1, static_cast<int64_t>(r.fadeIn * rate)),
+                                     true, toSpline(r.fadeInCurve) });
         }
         if (r.fadeOut > 0.0) {
             const int64_t len = std::max<int64_t>(1, static_cast<int64_t>(r.fadeOut * rate));
-            result->mFades.push_back({ static_cast<int64_t>(r.end * rate + 0.5) - len, len, false, toSpline(r.fadeOutCurve) });
+            score->fades.push_back({ static_cast<int64_t>(r.end * rate + 0.5) - len, len, false, toSpline(r.fadeOutCurve) });
         }
     }
-
-    result->mLeft.resize(INITIAL_RENDER_FRAMES);
-    result->mRight.resize(INITIAL_RENDER_FRAMES);
-    return result;
+    return score;
 }
 
 NoteTrackSynthSequence::NoteTrackSynthSequence(std::shared_ptr<const NoteTrack> track, std::shared_ptr<SynthInstance> synth, double rate)
-    : mTrack(std::move(track)), mSynth(std::move(synth)), mRate(rate)
+    : mTrack(std::move(track)), mTrackId(mTrack->GetId()), mSynth(std::move(synth)), mRate(rate)
 {
 }
 
 NoteTrackSynthSequence::~NoteTrackSynthSequence() = default;
+
+// ---- daw/main: live edits while playing
+
+namespace {
+//! Playback sequences that follow edits. Main thread only (the lock guards against tests and
+//! exports that run elsewhere); entries die with their playback.
+std::mutex gFollowingMutex;
+std::vector<std::weak_ptr<NoteTrackSynthSequence>> gFollowing;
+}
+
+void NoteTrackSynthSequence::FollowEdits(const std::shared_ptr<NoteTrackSynthSequence>& sequence)
+{
+    if (!sequence) {
+        return;
+    }
+    std::lock_guard lock(gFollowingMutex);
+    gFollowing.erase(std::remove_if(gFollowing.begin(), gFollowing.end(), [](const auto& w) { return w.expired(); }),
+                     gFollowing.end());
+    gFollowing.push_back(sequence);
+}
+
+bool NoteTrackSynthSequence::HasLiveSequences()
+{
+    std::lock_guard lock(gFollowingMutex);
+    return std::any_of(gFollowing.begin(), gFollowing.end(), [](const auto& w) { return !w.expired(); });
+}
+
+void NoteTrackSynthSequence::UpdateLiveNotes(const NoteTrack& track)
+{
+    std::vector<std::shared_ptr<NoteTrackSynthSequence>> targets;
+    {
+        std::lock_guard lock(gFollowingMutex);
+        gFollowing.erase(std::remove_if(gFollowing.begin(), gFollowing.end(), [](const auto& w) { return w.expired(); }),
+                         gFollowing.end());
+        for (const auto& w : gFollowing) {
+            if (auto seq = w.lock(); seq && seq->mTrackId == track.GetId()) {
+                targets.push_back(std::move(seq));
+            }
+        }
+    }
+    for (const auto& seq : targets) {
+        seq->Publish(MakeScore(track, seq->mRate));
+    }
+}
+
+void NoteTrackSynthSequence::Publish(std::shared_ptr<const Score> score)
+{
+    std::shared_ptr<const Score> retired;
+    std::shared_ptr<const Score> replaced;
+    {
+        std::lock_guard lock(mHandoffMutex);
+        retired = std::move(mRetired);   // the score the audio thread let go of last time
+        replaced = std::move(mPending);  // a newer edit came before the audio thread took this one
+        mPending = score;
+        mHasPending.store(true, std::memory_order_release);
+    }
+    mEndTime.store(score->endTime, std::memory_order_relaxed);
+    // `retired` and `replaced` are freed here, on the main thread
+}
+
+void NoteTrackSynthSequence::AdoptPendingScore(int64_t start) const
+{
+    if (!mHasPending.load(std::memory_order_acquire)) {
+        return;
+    }
+    std::unique_lock lock(mHandoffMutex, std::try_to_lock);
+    if (!lock.owns_lock() || mRetired) {
+        return; // the main thread is publishing, or hasn't freed the last one yet: next block
+    }
+    mRetired = std::move(mScore);
+    mScore = std::move(mPending);
+    mHasPending.store(false, std::memory_order_relaxed);
+    lock.unlock();
+
+    const Score& score = *mScore;
+    // Continue from the same place in the new events
+    mCursor = std::lower_bound(score.events.begin(), score.events.end(), start,
+                               [](const Event& e, int64_t s) { return e.sample < s; }) - score.events.begin();
+    if (start != mNextSample || !mSynth) {
+        return; // a seek follows in Render and starts the right notes anyway
+    }
+    // Notes under the play position in the new score (same rule as Seek)
+    std::array<uint8_t, 128> wanted {};
+    for (const Note& note : score.notes) {
+        if (note.start < start && start < note.end) {
+            wanted[note.pitch] = std::max(wanted[note.pitch], note.velocity);
+        }
+    }
+    for (int pitch = 0; pitch < 128; ++pitch) {
+        if (mSounding[pitch] && !wanted[pitch]) {
+            NoteOff(pitch); // removed, moved away or cut
+        } else if (!mSounding[pitch] && wanted[pitch]) {
+            NoteOn(pitch, wanted[pitch]); // added or moved under the play position
+        }
+    }
+}
 
 double NoteTrackSynthSequence::GetStartTime() const
 {
@@ -360,7 +463,7 @@ double NoteTrackSynthSequence::GetStartTime() const
 
 double NoteTrackSynthSequence::GetEndTime() const
 {
-    return mEndTime;
+    return mEndTime.load(std::memory_order_relaxed);
 }
 
 sampleFormat NoteTrackSynthSequence::WidestEffectiveFormat() const
@@ -397,6 +500,7 @@ void NoteTrackSynthSequence::ApplyInstrument(int bank, int program) const
     const int channel = bank == 128 ? 9 : 0;
     if (channel != mChannel) {
         fluid_synth_all_notes_off(fs, mChannel);
+        mSounding.fill(0);
     }
     mChannel = channel;
     if (fluid_synth_program_select(fs, mChannel, mSynth->sfId, bank, program) != FLUID_OK
@@ -411,7 +515,7 @@ void NoteTrackSynthSequence::ApplyInstrument(int bank, int program) const
 void NoteTrackSynthSequence::ApplyFades(int64_t start, size_t len) const
 {
     const int64_t end = start + static_cast<int64_t>(len);
-    for (const Fade& f : mFades) {
+    for (const Fade& f : mScore->fades) {
         const int64_t a = std::max(start, f.start);
         const int64_t b = std::min(end, f.start + f.length);
         for (int64_t i = a; i < b; ++i) {
@@ -441,6 +545,18 @@ AudioGraph::ChannelType NoteTrackSynthSequence::GetChannelType() const
     return AudioGraph::LeftChannel; // first channel of a stereo pair, like a stereo wave track
 }
 
+void NoteTrackSynthSequence::NoteOn(int pitch, int velocity) const
+{
+    fluid_synth_noteon(mSynth->synth, mChannel, pitch, velocity);
+    mSounding[static_cast<size_t>(pitch)] = static_cast<uint8_t>(velocity);
+}
+
+void NoteTrackSynthSequence::NoteOff(int pitch) const
+{
+    fluid_synth_noteoff(mSynth->synth, mChannel, pitch);
+    mSounding[static_cast<size_t>(pitch)] = 0;
+}
+
 void NoteTrackSynthSequence::Seek(int64_t sample) const
 {
     if (!mSynth) {
@@ -449,13 +565,15 @@ void NoteTrackSynthSequence::Seek(int64_t sample) const
     }
     fluid_synth_t* fs = mSynth->synth;
     fluid_synth_all_sounds_off(fs, -1);
+    mSounding.fill(0);
 
-    mCursor = std::lower_bound(mEvents.begin(), mEvents.end(), sample,
-                               [](const Event& e, int64_t s) { return e.sample < s; }) - mEvents.begin();
+    const Score& score = *mScore;
+    mCursor = std::lower_bound(score.events.begin(), score.events.end(), sample,
+                               [](const Event& e, int64_t s) { return e.sample < s; }) - score.events.begin();
     // Notes already sounding at the new position start from here
-    for (const Note& note : mNotes) {
+    for (const Note& note : score.notes) {
         if (note.start < sample && sample < note.end) {
-            fluid_synth_noteon(fs, mChannel, note.pitch, note.velocity);
+            NoteOn(note.pitch, note.velocity);
         }
     }
     mNextSample = sample;
@@ -466,6 +584,7 @@ void NoteTrackSynthSequence::Render(int64_t start, size_t len) const
     if (start == mCacheStart && len <= mCacheLen) {
         return; // another channel of the block just rendered
     }
+    AdoptPendingScore(start); // daw/main: edits made while playing
     if (start != mNextSample) {
         Seek(start);
     }
@@ -489,13 +608,14 @@ void NoteTrackSynthSequence::Render(int64_t start, size_t len) const
     }
 
     fluid_synth_t* fs = mSynth->synth;
+    const std::vector<Event>& events = mScore->events;
     const int64_t end = start + static_cast<int64_t>(len);
     size_t pos = 0;
     while (pos < len) {
         const int64_t now = start + static_cast<int64_t>(pos);
         size_t chunk = len - pos;
-        if (mCursor < mEvents.size() && mEvents[mCursor].sample < end) {
-            chunk = static_cast<size_t>(std::max<int64_t>(0, mEvents[mCursor].sample - now));
+        if (mCursor < events.size() && events[mCursor].sample < end) {
+            chunk = static_cast<size_t>(std::max<int64_t>(0, events[mCursor].sample - now));
         }
         if (chunk > 0) {
             fluid_synth_write_float(fs, static_cast<int>(chunk), mLeft.data(), static_cast<int>(pos), 1,
@@ -504,12 +624,12 @@ void NoteTrackSynthSequence::Render(int64_t start, size_t len) const
         }
         // Apply every event that is due now
         const int64_t due = start + static_cast<int64_t>(pos);
-        while (mCursor < mEvents.size() && mEvents[mCursor].sample <= due && mEvents[mCursor].sample < end) {
-            const Event& e = mEvents[mCursor++];
+        while (mCursor < events.size() && events[mCursor].sample <= due && events[mCursor].sample < end) {
+            const Event& e = events[mCursor++];
             if (e.on) {
-                fluid_synth_noteon(fs, mChannel, e.pitch, e.velocity);
+                NoteOn(e.pitch, e.velocity);
             } else {
-                fluid_synth_noteoff(fs, mChannel, e.pitch);
+                NoteOff(e.pitch);
             }
         }
     }
@@ -660,6 +780,8 @@ struct LiveSynth::Impl {
     LiveEventQueue queue;
     std::string path;
     int channel = 0;                                   // callback-side channel (9 for drum kits)
+    LiveEventQueue voiceQueue;                         // daw/main: producer = the voice input thread (ADR-0030)
+    int voiceChannel = 1;                              // callback-side (9 for drum kits, shared with the keyboard)
     int bank = 0;
     int program = 0;
 
@@ -745,6 +867,8 @@ struct LiveSynth::Impl {
             LiveEvent e;
             while (self->queue.Pop(e)) {
             }
+            while (self->voiceQueue.Pop(e)) {
+            }
         } else {
             fluid_synth_t* fs = instance->synth;
             LiveEvent e;
@@ -763,9 +887,25 @@ struct LiveSynth::Impl {
                     const int bank = e.value;
                     self->channel = bank == 128 ? 9 : 0;
                     SelectProgram(*instance, self->channel, bank, e.a);
+                    self->voiceChannel = bank == 128 ? 9 : 1;
+                    if (self->voiceChannel != self->channel) {
+                        SelectProgram(*instance, self->voiceChannel, bank, e.a);
+                    }
                     break;
                 }
                 case LiveEvent::AllOff: fluid_synth_all_notes_off(fs, -1);
+                    break;
+                }
+            }
+            while (self->voiceQueue.Pop(e)) {
+                switch (e.type) {
+                case LiveEvent::NoteOn: fluid_synth_noteon(fs, self->voiceChannel, e.a, e.b);
+                    break;
+                case LiveEvent::NoteOff: fluid_synth_noteoff(fs, self->voiceChannel, e.a);
+                    break;
+                case LiveEvent::AllOff: fluid_synth_all_notes_off(fs, self->voiceChannel);
+                    break;
+                default:
                     break;
                 }
             }
@@ -1052,6 +1192,28 @@ void LiveSynth::AllNotesOff()
 {
     if (IsActive()) {
         mImpl->queue.Push({ LiveEvent::AllOff, 0, 0, 0 });
+    }
+}
+
+void LiveSynth::VoiceNoteOn(int pitch, int velocity)
+{
+    if (IsActive()) {
+        mImpl->voiceQueue.Push({ LiveEvent::NoteOn, static_cast<uint8_t>(std::clamp(pitch, 0, 127)),
+                                 static_cast<uint8_t>(std::clamp(velocity, 1, 127)), 0 });
+    }
+}
+
+void LiveSynth::VoiceNoteOff(int pitch)
+{
+    if (IsActive()) {
+        mImpl->voiceQueue.Push({ LiveEvent::NoteOff, static_cast<uint8_t>(std::clamp(pitch, 0, 127)), 0, 0 });
+    }
+}
+
+void LiveSynth::VoiceAllNotesOff()
+{
+    if (IsActive()) {
+        mImpl->voiceQueue.Push({ LiveEvent::AllOff, 0, 0, 0 });
     }
 }
 

@@ -672,6 +672,7 @@ TransportSequences Au3Player::makeTransportTracks(Au3TrackList& trackList, bool 
         for (const NoteTrack* pTrack : range) {
             const std::string soundFont = midiLibrary()->resolveSoundFont(MidiTrackSound::Get(*pTrack).soundFont);
             if (auto seq = NoteTrackSynthSequence::Create(*pTrack, soundFont, rate)) {
+                NoteTrackSynthSequence::FollowEdits(seq); // edits while playing are heard
                 result.playbackSequences.push_back(std::move(seq));
             } else if (!soundFont.empty()) {
                 LOGW() << "MIDI track " << pTrack->GetId() << " is silent: no notes, or SoundFont not loadable: " << soundFont;

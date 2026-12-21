@@ -284,3 +284,7 @@ _deps/
 /CLAUDE.local.md
 /.ai/
 /.claude/
+
+# graphify knowledge graph and its Obsidian vault (local, regenerated)
+graphify-out/
+.obsidian/

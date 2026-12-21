@@ -16,6 +16,7 @@ set(MODULE_SRC
     ${CMAKE_CURRENT_LIST_DIR}/miditracktypes.h
     ${CMAKE_CURRENT_LIST_DIR}/newsong.h
     ${CMAKE_CURRENT_LIST_DIR}/imiditracknotes.h
+    ${CMAKE_CURRENT_LIST_DIR}/imidilivemonitor.h
     ${CMAKE_CURRENT_LIST_DIR}/imidilibrary.h
     ${CMAKE_CURRENT_LIST_DIR}/midilibrarytypes.h
     ${CMAKE_CURRENT_LIST_DIR}/patterntags.h

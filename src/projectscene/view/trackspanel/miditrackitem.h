@@ -84,6 +84,8 @@ class MidiTrackItem : public TrackItem
     //! The MIDI input devices; "Automatic (<device>)" first. Shared by all MIDI tracks for now.
     Q_PROPERTY(QVariantList inputDevices READ inputDevices NOTIFY inputDevicesChanged)
     Q_PROPERTY(int inputDeviceIndex READ inputDeviceIndex WRITE setInputDeviceIndex NOTIFY inputDevicesChanged)
+    //! daw/main: the track plays what is hummed or sung into the microphone (ADR-0030)
+    Q_PROPERTY(bool voiceInput READ voiceInput NOTIFY inputDevicesChanged)
 
     muse::GlobalInject<muse::IApplication> application;
     muse::GlobalInject<miditrack::IMidiInputDevices> midiInputDevices;
@@ -174,6 +176,7 @@ public:
     QVariantList inputDevices() const;
     int inputDeviceIndex() const;
     void setInputDeviceIndex(int index);
+    bool voiceInput() const;
 
 signals:
     void soundChanged();

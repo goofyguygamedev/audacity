@@ -68,6 +68,7 @@
 #include "view/soundpacks/soundpacksmodel.h" // daw/main
 #include "view/randomsong/randomsongmodel.h" // daw/main
 #include "view/converttomidi/converttomidimodel.h" // daw/main
+#include "view/voicemidi/voicesettingsmodel.h" // daw/main
 #include "view/tracksitemsview/wavepainterproxy.h"
 #include "view/tracksitemsview/au3/connectingdotspainter.h"
 #include "view/tracksitemsview/au3/minmaxrmspainter.h"
@@ -235,6 +236,7 @@ void ProjectSceneModule::registerUiTypes()
     qmlRegisterType<SoundPacksModel>("Audacity.ProjectScene", 1, 0, "SoundPacksModel"); // daw/main
     qmlRegisterType<RandomSongModel>("Audacity.ProjectScene", 1, 0, "RandomSongModel"); // daw/main
     qmlRegisterType<ConvertToMidiModel>("Audacity.ProjectScene", 1, 0, "ConvertToMidiModel"); // daw/main
+    qmlRegisterType<VoiceSettingsModel>("Audacity.ProjectScene", 1, 0, "VoiceSettingsModel"); // daw/main: ADR-0030
     qmlRegisterType<SplitToolController>("Audacity.ProjectScene", 1, 0, "SplitToolController");
     qmlRegisterType<DropController>("Audacity.ProjectScene", 1, 0, "DropController");
     qmlRegisterType<LabelsTableViewModel>("Audacity.ProjectScene", 1, 0, "LabelsTableViewModel");

@@ -168,6 +168,7 @@ add_to_link_if_exists(musiclibrary) # daw/main
 add_to_link_if_exists(soundpacks) # daw/main
 add_to_link_if_exists(songgen) # daw/main
 add_to_link_if_exists(songtomidi) # daw/main
+add_to_link_if_exists(voicemidi) # daw/main
 add_to_link_if_exists(muse::midi) # daw/main
 add_to_link_if_exists(automation)
 

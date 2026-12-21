@@ -6,17 +6,22 @@
 * The synth is a regular playback sequence: AudioIO pulls rendered audio from it like it pulls
 * samples from a wave track, so mute/solo, realtime effects, meters and MIDI-only projects work.
 * The notes are copied when playback starts (main thread); the audio thread never touches the
-* NoteTrack's Allegro sequence.
+* NoteTrack's Allegro sequence. Edits while playing publish a fresh copy (UpdateLiveNotes), which
+* the audio thread takes at its next block without waiting on a lock.
 */
 #pragma once
 
+#include <array>
+#include <atomic>
 #include <cstdint>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <vector>
 
 #include "au3-mixer/AudioIOSequences.h"
 #include "au3-clip-processing/FadeSpline.h"
+#include "au3-track/Track.h"
 
 class NoteTrack;
 
@@ -94,6 +99,13 @@ public:
     void PitchBend(int value14);
     void AllNotesOff();
 
+    //! daw/main (ADR-0030): notes sung into the microphone. Unlike the methods above, these are
+    //! for ONE other thread (the voice input's audio callback): they have their own lock-free queue
+    //! and play on their own channel with the same sound, so they never cut keyboard notes.
+    void VoiceNoteOn(int pitch, int velocity);
+    void VoiceNoteOff(int pitch);
+    void VoiceAllNotesOff();
+
     //! daw/main: a note of a pattern preview, in seconds from the start of its loop
     struct PreviewNote {
         double start = 0.0;
@@ -140,6 +152,17 @@ public:
     static std::shared_ptr<NoteTrackSynthSequence> Create(const NoteTrack& track, const std::string& soundFontPath, double rate,
                                                           bool silentIfUnavailable = false);
 
+    //! daw/main, main thread: the sequence takes the notes and loop-box fades of its track again
+    //! whenever UpdateLiveNotes is called for a track with the same id (also a track that undo
+    //! put in its place). Playback sequences call this; export sequences don't.
+    static void FollowEdits(const std::shared_ptr<NoteTrackSynthSequence>& sequence);
+    //! daw/main, main thread: every playing sequence that follows edits of this track's id takes
+    //! its current notes and fades at its next block. Notes already sounding that are still in the
+    //! notes keep sounding; ones that were removed, moved or cut stop; notes now under the play
+    //! position start. Cheap when nothing plays.
+    static void UpdateLiveNotes(const NoteTrack& track);
+    //! daw/main: true while some sequence follows edits (i.e. a playback is running)
+    static bool HasLiveSequences();
 
     ~NoteTrackSynthSequence() override;
 
@@ -183,26 +206,50 @@ public:
         bool fadeIn;
         FadeSpline curve;
     };
+    //! daw/main: what the sequence plays, built on the main thread, never changed once published
+    struct Score {
+        std::vector<Event> events; //!< note-offs before note-ons at the same sample
+        std::vector<Note> notes;
+        std::vector<Fade> fades;
+        double endTime = 0.0;      //!< last note end + release tail
+    };
 
 private:
     NoteTrackSynthSequence(std::shared_ptr<const NoteTrack> track, std::shared_ptr<notetracksynth::SynthInstance> synth, double rate);
+
+    static std::shared_ptr<const Score> MakeScore(const NoteTrack& track, double rate);
+    //! Main thread: hand a new score to the audio thread
+    void Publish(std::shared_ptr<const Score> score);
+    //! Audio thread: take a published score, if any, and bring the synth in line with it at `start`
+    void AdoptPendingScore(int64_t start) const;
 
     void Render(int64_t start, size_t len) const;
     void ApplyInstrument(int bank, int program) const;
     void ApplyFades(int64_t start, size_t len) const;
     void Seek(int64_t sample) const;
+    void NoteOn(int pitch, int velocity) const;
+    void NoteOff(int pitch) const;
 
     const std::shared_ptr<const NoteTrack> mTrack;
+    const TrackId mTrackId;
     const std::shared_ptr<notetracksynth::SynthInstance> mSynth;
     const double mRate;
     double mStartTime = 0.0;
-    double mEndTime = 0.0;
+    std::atomic<double> mEndTime { 0.0 }; //!< read by the mixer every block, changed by edits
     mutable int mChannel = 0;
-    std::vector<Event> mEvents;
-    std::vector<Note> mNotes;
-    std::vector<Fade> mFades;
+
+    //! The score the audio thread plays (only the audio thread touches it once playing)
+    mutable std::shared_ptr<const Score> mScore;
+    //! Hand-off: the main thread puts a score in mPending under the lock; the audio thread
+    //! try_locks, takes it, and leaves the score it replaced in mRetired for the main thread to free
+    //! (no deallocation on the audio thread, and the audio thread never waits).
+    mutable std::mutex mHandoffMutex;
+    mutable std::shared_ptr<const Score> mPending;
+    mutable std::shared_ptr<const Score> mRetired;
+    mutable std::atomic<bool> mHasPending { false };
 
     // Audio-thread state (the mixer reads forward; a jump means a seek or loop)
+    mutable std::array<uint8_t, 128> mSounding {}; //!< velocity of each pitch the synth plays now, 0 = off
     mutable int64_t mNextSample = 0;
     mutable int mBank = -1;     //!< the instrument the synth plays now
     mutable int mProgram = -1;

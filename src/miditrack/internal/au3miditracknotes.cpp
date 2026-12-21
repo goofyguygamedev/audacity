@@ -15,6 +15,7 @@
 #include "framework/global/translation.h"
 
 #include "au3-note-track/NoteTrack.h"
+#include "au3-note-track/NoteTrackSynth.h"
 #include "au3-note-track/MidiLoopRegions.h"
 #include "au3-note-track/MidiTrackSound.h"
 #include "au3-note-track/TrackMusicLocks.h"
@@ -58,7 +59,7 @@ void Au3MidiTrackNotes::init()
     // Undo, redo and other edits can change notes and sounds: refresh every MIDI track view
     if (projectHistory()) {
         projectHistory()->historyChanged().onReceive(this, [this](const auto&) {
-            m_notesChanged.send(trackedit::INVALID_TRACK);
+            notifyNotesChanged(trackedit::INVALID_TRACK);
             m_trackSoundChanged.send(trackedit::INVALID_TRACK);
         });
     }
@@ -159,7 +160,7 @@ void Au3MidiTrackNotes::writeRegions(NoteTrack& track, const MidiRegions& region
 void Au3MidiTrackNotes::commit(trackedit::TrackId trackId, const std::string& longName, const std::string& shortName)
 {
     projectHistory()->pushHistoryState(longName, shortName);
-    m_notesChanged.send(trackId);
+    notifyNotesChanged(trackId);
 }
 
 MidiNotes Au3MidiTrackNotes::notes(trackedit::TrackId trackId) const
@@ -172,6 +173,25 @@ MidiRegions Au3MidiTrackNotes::regions(trackedit::TrackId trackId) const
 {
     const NoteTrack* track = findNoteTrack(trackId);
     return track ? readRegions(*track) : MidiRegions {};
+}
+
+void Au3MidiTrackNotes::notifyNotesChanged(trackedit::TrackId trackId)
+{
+    // daw/main: edits while playing (and undo/redo) are heard at the next audio block
+    if (NoteTrackSynthSequence::HasLiveSequences()) {
+        if (trackId == trackedit::INVALID_TRACK) {
+            const auto project = globalContext() ? globalContext()->currentProject() : nullptr;
+            if (project) {
+                auto* au3Project = reinterpret_cast<AudacityProject*>(project->au3ProjectPtr());
+                for (const NoteTrack* track : ::TrackList::Get(*au3Project).Any<const NoteTrack>()) {
+                    NoteTrackSynthSequence::UpdateLiveNotes(*track);
+                }
+            }
+        } else if (const NoteTrack* track = findNoteTrack(trackId)) {
+            NoteTrackSynthSequence::UpdateLiveNotes(*track);
+        }
+    }
+    m_notesChanged.send(trackId);
 }
 
 muse::async::Channel<au::trackedit::TrackId> Au3MidiTrackNotes::notesChanged() const
@@ -459,7 +479,7 @@ muse::RetVal<std::vector<au::trackedit::TrackId> > Au3MidiTrackNotes::buildSong(
 
         trackeditProject->notifyAboutTrackAdded(au3::DomConverter::track(track));
         created.push_back(track->GetId());
-        m_notesChanged.send(track->GetId());
+        notifyNotesChanged(track->GetId());
         m_trackSoundChanged.send(track->GetId());
     }
     return Result::make_ok(created);
@@ -585,7 +605,7 @@ void Au3MidiTrackNotes::setRegionFades(trackedit::TrackId trackId, size_t region
                //: Undo history entry name; shown after Undo and Redo in the Edit menu
                muse::trc("miditrack", "Fade"));
     } else {
-        m_notesChanged.send(trackId);
+        notifyNotesChanged(trackId);
     }
 }
 
@@ -970,7 +990,7 @@ bool Au3MidiTrackNotes::shiftFollowingTracks(int semitones, bool audio)
             writeNotes(*track, transposeNotes(notes, semitones));
             TrackMusicLocks& m = TrackMusicLocks::Get(*track);
             m.trackTonic = shiftTonic(m.trackTonic, semitones); // its own key moves along
-            m_notesChanged.send(t.id);
+            notifyNotesChanged(t.id);
             m_trackLocksChanged.send(t.id);
             moved = true;
         } else if (audio && (t.type == trackedit::TrackType::Mono || t.type == trackedit::TrackType::Stereo)
@@ -1070,7 +1090,7 @@ void Au3MidiTrackNotes::followTempoChange(double oldTempo, double newTempo, bool
         if (m.trackTempo > 0.0) {
             m.trackTempo *= newTempo / oldTempo; // its own tempo moves along
         }
-        m_notesChanged.send(t.id);
+        notifyNotesChanged(t.id);
         m_trackLocksChanged.send(t.id);
     }
 }
