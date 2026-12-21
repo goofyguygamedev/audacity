@@ -11,6 +11,9 @@ import Muse.UiComponents
 import Muse.Ui 1.0
 
 import Audacity.ProjectScene 1.0
+import Audacity.UiComponents
+
+import "../voicemidi"
 
 StyledPopupView {
     id: root
@@ -101,50 +104,32 @@ StyledPopupView {
                 }
             }
 
-            Item {
+            VoiceThresholdMeter {
                 Layout.fillWidth: true
-                Layout.preferredHeight: 24
-
-                Rectangle {
-                    id: meter
-
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.verticalCenter: parent.verticalCenter
-                    height: 6
-                    radius: 3
-                    color: ui.theme.buttonColor
-
-                    Rectangle {
-                        width: parent.width * voice.level
-                        height: parent.height
-                        radius: 3
-                        color: voice.level >= (voice.thresholdDb - voice.meterFloorDb) / -voice.meterFloorDb
-                               ? ui.theme.accentColor : ui.theme.fontSecondaryColor
-                        opacity: 0.8
-                    }
-
-                }
-
-                StyledSlider {
-                    anchors.fill: parent
-                    fillBackground: false
-                    // Same range as the meter, so the handle sits on the level it stands for;
-                    // 1 dB steps (also with the mouse wheel and arrow keys)
-                    from: voice.meterFloorDb
-                    to: 0
-                    stepSize: 1
-                    // The handle is the threshold on the level meter: louder than it plays notes
-                    value: voice.thresholdDb
-                    //: Voice input popup: accessibility name of the threshold slider
-                    navigation.accessible.name: qsTrc("projectscene", "Voice threshold")
-                    onMoved: voice.thresholdDb = value
-                }
+                settings: voice
             }
         }
 
         StyledTextLabel {
             Layout.fillWidth: true
+            horizontalAlignment: Text.AlignLeft
+            elide: Text.ElideRight
+            text: voice.correctionSummary
+        }
+
+        FlatButton {
+            Layout.fillWidth: true
+            //: Voice input popup: opens the Voice settings window (key correction, range, sensitivity)
+            text: qsTrc("projectscene", "More settings…")
+            onClicked: {
+                voice.openWindow()
+                root.close()
+            }
+        }
+
+        StyledTextLabel {
+            Layout.fillWidth: true
+            Layout.preferredWidth: 1 // wrapped text: its one-line width must not widen the layout
             horizontalAlignment: Text.AlignLeft
             wrapMode: Text.WordWrap
             maximumLineCount: 3
@@ -154,11 +139,18 @@ StyledPopupView {
 
         StyledTextLabel {
             Layout.fillWidth: true
+            Layout.preferredWidth: 1 // wrapped text: its one-line width must not widen the layout
             horizontalAlignment: Text.AlignLeft
             wrapMode: Text.WordWrap
             color: ui.theme.fontSecondaryColor
             //: Voice input popup hint: speakers play back into the microphone
             text: qsTrc("projectscene", "Use headphones: speakers feed back into the microphone.")
         }
+    }
+
+    // Logs LAYOUT-OVERFLOW if anything sticks out (docs/daw-qml-layout-rules.md)
+    LayoutOverflowCheck {
+        name: "VoiceSettingsPopup"
+        target: content
     }
 }

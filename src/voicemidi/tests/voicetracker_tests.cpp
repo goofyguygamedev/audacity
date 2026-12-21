@@ -3,6 +3,7 @@
 *
 * daw/main: voice to MIDI, live (ADR-0030), on synthesized voices whose notes are known
 */
+#include <bitset>
 #include <cmath>
 #include <random>
 #include <vector>
@@ -191,20 +192,17 @@ TEST(VoiceTracker, SilenceNoiseAndQuietSoundsPlayNothing)
     EXPECT_TRUE(noteOns(run(tracker, samples)).empty());
 }
 
-TEST(VoiceTracker, SensitivityMovesTheGate)
+TEST(VoiceTracker, TheThresholdDecidesWhatPlays)
 {
-    EXPECT_DOUBLE_EQ(gateForSensitivity(0.0), -25.0);
-    EXPECT_DOUBLE_EQ(gateForSensitivity(1.0), -65.0);
-    EXPECT_DOUBLE_EQ(gateForSensitivity(0.5), -45.0);
 
     Voice voice;
     std::vector<float> samples;
     tone(samples, voice, 60, 0.4, 0.01); // about -45 dBFS
     VoiceTracker deaf(RATE);
-    deaf.setSettings({ 0, gateForSensitivity(0.0) });
+    deaf.setSettings({ 0, -25.0 });
     EXPECT_TRUE(noteOns(run(deaf, samples)).empty());
     VoiceTracker keen(RATE);
-    keen.setSettings({ 0, gateForSensitivity(1.0) });
+    keen.setSettings({ 0, -65.0 });
     EXPECT_EQ(noteOns(run(keen, samples)).size(), 1u);
 }
 
@@ -320,4 +318,244 @@ TEST(VoiceTracker, LouderSingingGivesHigherVelocity)
     ASSERT_EQ(s.size(), 1u);
     ASSERT_EQ(l.size(), 1u);
     EXPECT_LT(s[0].event.velocity, l[0].event.velocity);
+}
+
+namespace {
+//! A steady tone at a pitch with cents (`midi` may be fractional)
+std::vector<Timed> sing(VoiceTracker& tracker, const std::vector<double>& pitches, double seconds = 0.25)
+{
+    Voice voice;
+    std::vector<float> samples;
+    for (double midi : pitches) {
+        tone(samples, voice, midi, seconds);
+    }
+    silence(samples, 0.1);
+    return run(tracker, samples);
+}
+
+std::vector<int> pitchesOf(const std::vector<Timed>& ons)
+{
+    std::vector<int> result;
+    for (const auto& on : ons) {
+        result.push_back(on.event.pitch);
+    }
+    return result;
+}
+
+VoiceTrackerSettings with(uint16_t notes, int low = 0, int high = 127, double sensitivity = 0.5)
+{
+    VoiceTrackerSettings s;
+    s.allowedNotes = notes;
+    s.lowNote = low;
+    s.highNote = high;
+    s.sensitivity = sensitivity;
+    return s;
+}
+}
+
+TEST(VoiceTracker, ScalesHaveTheirNotes)
+{
+    // C major: C D E F G A B
+    EXPECT_EQ(scaleNotes(0, ScaleKind::Major), 0b101010110101);
+    // A minor = C major's notes
+    EXPECT_EQ(scaleNotes(9, ScaleKind::Minor), scaleNotes(0, ScaleKind::Major));
+    // D major has F# and C#
+    const uint16_t d = scaleNotes(2, ScaleKind::Major);
+    EXPECT_TRUE(d & (1 << 6));
+    EXPECT_TRUE(d & (1 << 1));
+    EXPECT_FALSE(d & (1 << 5));
+    EXPECT_EQ(scaleNotes(5, ScaleKind::Chromatic), 0xFFF);
+    EXPECT_EQ(std::bitset<12>(scaleNotes(4, ScaleKind::MinorPentatonic)).count(), 5);
+    EXPECT_EQ(std::bitset<12>(scaleNotes(7, ScaleKind::Blues)).count(), 6);
+}
+
+TEST(VoiceTracker, KeyCorrectionPlaysTheNearestNoteOfTheScale)
+{
+    VoiceTracker tracker(RATE);
+    tracker.setSettings(with(scaleNotes(0, ScaleKind::Major)));
+    // C#+30 cents → D, D#+20 → E, F#+40 → G, A#-30 → A
+    const auto ons = noteOns(sing(tracker, { 61.3, 63.2, 66.4, 69.7 }));
+    EXPECT_EQ(pitchesOf(ons), (std::vector<int> { 62, 64, 67, 69 }));
+    // Corrected notes start as quickly as plain ones
+    ASSERT_FALSE(ons.empty());
+    EXPECT_LE(ons[0].time, 0.045);
+}
+
+TEST(VoiceTracker, PickedNotesOnlyAndTheNotePlayingWinsATie)
+{
+    VoiceTracker tracker(RATE);
+    const uint16_t ceg = (1 << 0) | (1 << 4) | (1 << 7);
+    tracker.setSettings(with(ceg));
+    // C, D (half way between C and E: C keeps playing), E, F (nearer E: stays), G
+    const auto events = sing(tracker, { 60, 62, 64, 65, 67 });
+    EXPECT_EQ(pitchesOf(noteOns(events)), (std::vector<int> { 60, 64, 67 }));
+    expectBalanced(events);
+}
+
+TEST(VoiceTracker, RangeMovesNotesByOctavesIntoIt)
+{
+    VoiceTracker tracker(RATE);
+    tracker.setSettings(with(0xFFF, 60, 72));
+    EXPECT_EQ(pitchesOf(noteOns(sing(tracker, { 48, 79, 65 }))), (std::vector<int> { 60, 67, 65 }));
+
+    // A range narrower than an octave: the nearest note in it
+    EXPECT_EQ(correctNote(50.0, with(0xFFF, 62, 66)), 62);
+    EXPECT_EQ(correctNote(80.0, with(0xFFF, 62, 66)), 66);
+    // G3 an octave up (67) would leave the range, so the nearest note in it
+    EXPECT_EQ(correctNote(55.0, with(0xFFF, 62, 66)), 62);
+    // The range applies to the played notes (after the octave shift)
+    VoiceTrackerSettings up = with(0xFFF, 60, 72);
+    up.octaveShift = 1;
+    VoiceTracker shifted(RATE);
+    shifted.setSettings(up);
+    EXPECT_EQ(pitchesOf(noteOns(sing(shifted, { 57 }))), (std::vector<int> { 69 }));
+    // No allowed note: nothing plays
+    VoiceTracker none(RATE);
+    none.setSettings(with(0));
+    EXPECT_TRUE(noteOns(sing(none, { 60 })).empty());
+}
+
+TEST(VoiceTracker, SensitivityTradesSteadinessForSpeed)
+{
+    // A quick 3-semitone flick in the middle of a held note
+    const auto flick = [](double sensitivity) {
+        VoiceTracker tracker(RATE);
+        tracker.setSettings(with(0xFFF, 0, 127, sensitivity));
+        Voice voice;
+        std::vector<float> samples;
+        tone(samples, voice, 60, 0.3);
+        tone(samples, voice, 63, 0.022);
+        tone(samples, voice, 60, 0.3);
+        return noteOns(run(tracker, samples));
+    };
+    EXPECT_EQ(flick(0.0).size(), 1u); // steady: the flick is ignored
+    EXPECT_EQ(flick(1.0).size(), 3u); // quick: it is played
+
+    // Quick starts notes sooner than steady
+    const auto firstOn = [](double sensitivity) {
+        VoiceTracker tracker(RATE);
+        tracker.setSettings(with(0xFFF, 0, 127, sensitivity));
+        const auto ons = noteOns(sing(tracker, { 64 }));
+        return ons.empty() ? 1.0 : ons[0].time;
+    };
+    EXPECT_LT(firstOn(1.0), firstOn(0.0));
+    EXPECT_LE(firstOn(1.0), 0.035);
+}
+
+TEST(VoiceTracker, ChangingTheKeyStopsTheSoundingNote)
+{
+    VoiceTracker tracker(RATE);
+    Voice voice;
+    std::vector<float> samples;
+    tone(samples, voice, 61, 0.2);
+    VoiceEvent out[64];
+    std::vector<VoiceEvent> all;
+    size_t n = tracker.process(samples.data(), samples.size(), out, 64);
+    all.insert(all.end(), out, out + n);
+    tracker.setSettings(with(scaleNotes(0, ScaleKind::Major)));
+    n = tracker.process(samples.data(), samples.size(), out, 64);
+    all.insert(all.end(), out, out + n);
+    n = tracker.flush(out, 64);
+    all.insert(all.end(), out, out + n);
+    ASSERT_EQ(all.size(), 4u);
+    EXPECT_EQ(all[0].pitch, 61);
+    EXPECT_EQ(all[1].type, VoiceEvent::Type::NoteOff);
+    EXPECT_EQ(all[2].type, VoiceEvent::Type::NoteOn);
+    EXPECT_TRUE(all[2].pitch == 60 || all[2].pitch == 62);
+}
+
+//! Recording places sung notes where they were sung, not where they were recognised: each event's
+//! frame minus its delay is within 15 ms of when the note began or ended, for every sensitivity
+TEST(VoiceTracker, EventsSayWhenTheNoteWasSung)
+{
+    for (const double sensitivity : { 0.0, 0.5, 1.0 }) {
+        VoiceTracker tracker(RATE);
+        VoiceTrackerSettings settings;
+        settings.sensitivity = sensitivity;
+        tracker.setSettings(settings);
+
+        Voice voice;
+        std::vector<float> samples;
+        silence(samples, 0.2);
+        tone(samples, voice, 60, 0.4); // 0.2 .. 0.6 s
+        tone(samples, voice, 64, 0.4); // a legato move at 0.6 s
+        silence(samples, 0.3);         // ends at 1.0 s
+
+        const size_t block = 512;
+        std::vector<double> ons;
+        std::vector<double> offs;
+        VoiceEvent events[64];
+        for (size_t pos = 0; pos < samples.size(); pos += block) {
+            const size_t n = std::min(block, samples.size() - pos);
+            const size_t count = tracker.process(samples.data() + pos, n, events, 64);
+            for (size_t i = 0; i < count; ++i) {
+                ASSERT_LT(events[i].frame, n);
+                const double sungAt = (pos + events[i].frame) / RATE - events[i].delay;
+                (events[i].type == VoiceEvent::Type::NoteOn ? ons : offs).push_back(sungAt);
+            }
+        }
+        ASSERT_EQ(ons.size(), 2u) << "sensitivity " << sensitivity;
+        ASSERT_EQ(offs.size(), 2u) << "sensitivity " << sensitivity;
+        EXPECT_NEAR(ons[0], 0.2, 0.015) << "sensitivity " << sensitivity;
+        EXPECT_NEAR(ons[1], 0.6, 0.015) << "sensitivity " << sensitivity;
+        EXPECT_NEAR(offs[0], 0.6, 0.015) << "sensitivity " << sensitivity;
+        EXPECT_NEAR(offs[1], 1.0, 0.015) << "sensitivity " << sensitivity;
+    }
+}
+
+//! Advanced: "1 note change per second": a quick melody plays one note a second, each the note
+//! sung at that moment; a new note held back starts as soon as the second is up. Off = every note.
+TEST(VoiceTracker, NoteChangeLimitHoldsTheNoteForItsTime)
+{
+    Voice voice;
+    std::vector<float> samples;
+    silence(samples, 0.1);
+    // A new note every 0.3 s for 3 s: 60 62 64 65 67 69 71 72 74 76 (no note begins on a whole
+    // second after the first, so every later start is one the limit held back)
+    const int melody[] = { 60, 62, 64, 65, 67, 69, 71, 72, 74, 76 };
+    for (const int note : melody) {
+        tone(samples, voice, note, 0.3);
+    }
+    silence(samples, 0.2);
+
+    VoiceTracker free(RATE);
+    EXPECT_EQ(noteOns(run(free, samples)).size(), 10u);
+
+    VoiceTracker limited(RATE);
+    VoiceTrackerSettings settings;
+    settings.minNoteSeconds = 1.0;
+    limited.setSettings(settings);
+    const auto events = run(limited, samples);
+    expectBalanced(events);
+    const auto ons = noteOns(events);
+    // Starts at about 0.1 s (C4), then 1.1 s, 2.1 s and 3.1 s (the last note, sung until 3.1 s,
+    // is still heard then): the note sung at each moment
+    ASSERT_EQ(ons.size(), 4u);
+    EXPECT_EQ(ons[0].event.pitch, 60);
+    for (size_t i = 1; i < ons.size(); ++i) {
+        EXPECT_GE(ons[i].time - ons[i - 1].time, 1.0 - 0.01);
+        EXPECT_LE(ons[i].time - ons[i - 1].time, 1.0 + 0.02);
+        // The note being sung at that moment (0.3 s per note from 0.1 s)
+        const int sung = melody[std::min<size_t>(9, static_cast<size_t>((ons[i].time - 0.1) / 0.3))];
+        EXPECT_NEAR(ons[i].event.pitch, sung, 2);
+        EXPECT_DOUBLE_EQ(ons[i].event.delay, 0.0); // held back: starts as heard
+    }
+}
+
+//! The limit doesn't stop notes from ending: silence stops the note as usual
+TEST(VoiceTracker, NoteChangeLimitStillStopsOnSilence)
+{
+    Voice voice;
+    std::vector<float> samples;
+    silence(samples, 0.1);
+    tone(samples, voice, 64, 0.3);
+    silence(samples, 0.3);
+    VoiceTracker tracker(RATE);
+    VoiceTrackerSettings settings;
+    settings.minNoteSeconds = 2.0;
+    tracker.setSettings(settings);
+    const auto events = run(tracker, samples, 64);
+    ASSERT_EQ(events.size(), 2u);
+    EXPECT_EQ(events[1].event.type, VoiceEvent::Type::NoteOff);
+    EXPECT_NEAR(events[1].time, 0.45, 0.03); // 40 ms release + half a window after the voice stops
 }

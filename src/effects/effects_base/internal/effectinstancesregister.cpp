@@ -13,6 +13,13 @@ EffectInstanceId EffectInstancesRegister::regInstance(const EffectId& effectId, 
                                                       EffectSettingsAccessPtr s)
 {
     EffectInstanceId id = i->id();
+    // daw/main: the same instance can be shown by an effect window and the effects dock at once
+    // (ADR-0034), so registrations are counted and the last unregister removes it.
+    auto it = m_data.find(id);
+    if (it != m_data.end()) {
+        ++it->second.refCount;
+        return id;
+    }
     m_data.insert({ id, { effectId, i, s, muse::async::Notification(), muse::async::Notification() } });
     return id;
 }
@@ -27,6 +34,10 @@ void EffectInstancesRegister::unregInstance(const EffectInstanceId& instanceId)
 {
     // Notify parameter extractors before removing the instance
     auto it = m_data.find(instanceId);
+    if (it != m_data.end() && it->second.refCount > 1) { // daw/main: still shown elsewhere
+        --it->second.refCount;
+        return;
+    }
     if (it != m_data.end() && parameterExtractorRegistry() && effectsProvider()) {
         const EffectId& effectId = it->second.effectId;
         EffectInstance* instance = it->second.instance.get();

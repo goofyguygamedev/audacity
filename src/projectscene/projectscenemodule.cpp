@@ -96,6 +96,7 @@
 
 #include "view/historypanel/historypanelmodel.h"
 #include "view/librarypanel/librarypanelmodel.h" // daw/main
+#include "view/effectsdock/effectsdockmodel.h" // daw/main: effects dock (ADR-0034)
 
 #include "view/trackruler/trackrulermodel.h"
 
@@ -156,6 +157,8 @@ void ProjectSceneModule::resolveImports()
                            "Audacity/ProjectScene/randomsong/RandomSongDialog.qml");
         ir->registerQmlUri(muse::Uri("audacity://projectscene/converttomidi"), // daw/main: audio to MIDI (ADR-0029)
                            "Audacity/ProjectScene/converttomidi/ConvertToMidiDialog.qml");
+        ir->registerQmlUri(muse::Uri("audacity://projectscene/voicesettings"), // daw/main: voice to MIDI (ADR-0030)
+                           "Audacity/ProjectScene/voicemidi/VoiceSettingsDialog.qml");
     }
 
     auto cr = globalIoc()->resolve<muse::rcommand::ICommandsRegister>(mname);
@@ -263,6 +266,7 @@ void ProjectSceneModule::registerUiTypes()
     // history panel
     qmlRegisterType<HistoryPanelModel>("Audacity.ProjectScene", 1, 0, "HistoryPanelModel");
     qmlRegisterType<LibraryPanelModel>("Audacity.ProjectScene", 1, 0, "LibraryPanelModel"); // daw/main
+    qmlRegisterType<EffectsDockModel>("Audacity.ProjectScene", 1, 0, "EffectsDockModel"); // daw/main (ADR-0034)
 
     //track ruler
     qmlRegisterType<TrackRulerModel>("Audacity.ProjectScene", 1, 0, "TrackRulerModel");

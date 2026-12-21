@@ -26,6 +26,7 @@
 #include "miditrack/imiditracknotes.h"
 #include "miditrack/ipatternactions.h"
 #include "musiclibrary/ilibraryfavourites.h"
+#include "voicemidi/ivoicemidi.h"
 #include "trackedit/iselectioncontroller.h"
 #include "trackedit/internal/itracknavigationcontroller.h"
 
@@ -91,6 +92,7 @@ class MidiTrackItem : public TrackItem
     muse::GlobalInject<miditrack::IMidiInputDevices> midiInputDevices;
     muse::GlobalInject<miditrack::IMidiLibrary> midiLibrary;
     muse::GlobalInject<musiclibrary::ILibraryFavourites> favourites;
+    muse::GlobalInject<voicemidi::IVoiceMidi> voiceMidi;
 
     muse::ContextInject<context::IGlobalContext> globalContext{ this };
     muse::ContextInject<playback::IPlayback> playback{ this };

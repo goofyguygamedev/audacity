@@ -65,6 +65,7 @@ qt_add_qml_module(preferences_qml
         internal/DeleteBehaviorSection.qml
         internal/EffectBehaviorSection.qml
         internal/EffectOptionsSection.qml
+        internal/EffectsDockSection.qml
         internal/ExportBehaviorSection.qml
         internal/ExtensionPreferencesSection.qml
         internal/FFmpegLibrarySection.qml

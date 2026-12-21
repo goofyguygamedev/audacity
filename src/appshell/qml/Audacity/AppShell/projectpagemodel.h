@@ -47,6 +47,7 @@ public:
     Q_INVOKABLE QString playbackMeterPanelName() const;
     Q_INVOKABLE QString macroManagerPanelName() const;
     Q_INVOKABLE QString libraryPanelName() const; // daw/main
+    Q_INVOKABLE QString effectsDockPanelName() const; // daw/main (ADR-0034)
 
     Q_INVOKABLE QString statusBarName() const;
 

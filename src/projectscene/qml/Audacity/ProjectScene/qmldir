@@ -18,6 +18,8 @@ SelectionStatus 1.0 statusbar/SelectionStatus.qml
 Snap 1.0 toolbars/Snap.qml
 HistoryPanel 1.0 historypanel/HistoryPanel.qml
 LibraryPanel 1.0 librarypanel/LibraryPanel.qml
+EffectsDock 1.0 effectsdock/EffectsDock.qml
+EffectsDockTile 1.0 effectsdock/EffectsDockTile.qml
 VolumePressureMeter 1.0 trackspanel/audio/VolumePressureMeter.qml
 VolumePressureRuler 1.0 trackspanel/audio/VolumePressureRuler.qml
 TrackRulerCustomizePopup 1.0 trackruler/TrackRulerCustomizePopup.qml

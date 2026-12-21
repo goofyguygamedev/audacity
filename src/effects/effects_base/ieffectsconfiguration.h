@@ -41,5 +41,11 @@ public:
     virtual muse::io::paths_t vst3CustomPaths() const = 0;
     virtual void setVst3CustomPaths(const muse::io::paths_t& paths) = 0;
     virtual muse::async::Notification vst3CustomPathsChanged() const = 0;
+
+    // daw/main: show realtime effect controls in the docked Effects strip at the bottom
+    // instead of a separate window (ADR-0034)
+    virtual bool effectsDockEnabled() const = 0;
+    virtual void setEffectsDockEnabled(bool enabled) = 0;
+    virtual muse::async::Notification effectsDockEnabledChanged() const = 0;
 };
 }

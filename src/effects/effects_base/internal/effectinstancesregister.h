@@ -42,6 +42,7 @@ private:
         EffectSettingsAccessPtr access = nullptr;
         muse::async::Notification settingsChanged;
         muse::async::Notification updateSettingsRequest;
+        int refCount = 1; // daw/main: window + effects dock (ADR-0034)
     };
 
     std::map<EffectInstanceId, RegisteredEffectInstance> m_data;

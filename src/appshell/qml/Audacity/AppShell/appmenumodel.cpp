@@ -338,6 +338,7 @@ MenuItem* AppMenuModel::makeViewMenu()
               << makeMenuItem(PROJECT_OPEN_METADATA_DIALOG_COMMAND)
               << makeMenuItem(APP_TOGGLE_HISTORY_PANEL_COMMAND)
               << makeMenuItem(APP_TOGGLE_LIBRARY_PANEL_COMMAND) // daw/main
+              << makeMenuItem(APP_TOGGLE_EFFECTS_DOCK_COMMAND) // daw/main (ADR-0034)
               << makeSeparator()
 #ifdef MUSE_MODULE_WORKSPACE
         << makeMenu(TranslatableString("appshell-menu-view", "W&orkspaces"),

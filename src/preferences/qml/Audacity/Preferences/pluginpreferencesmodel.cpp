@@ -55,6 +55,10 @@ void PluginPreferencesModel::init()
         emit effectMenuOrganizationChanged();
     });
 
+    effectsConfiguration()->effectsDockEnabledChanged().onNotify(this, [this] {
+        emit effectsDockEnabledChanged();
+    });
+
     effectsConfiguration()->lv2CustomPathsChanged().onNotify(this, [this] {
         emit lv2CustomPathsChanged();
     });
@@ -88,6 +92,19 @@ void PluginPreferencesModel::setEffectMenuOrganization(effects::EffectMenuOrgani
     }
 
     effectsConfiguration()->setEffectMenuOrganization(organization);
+}
+
+bool PluginPreferencesModel::effectsDockEnabled() const
+{
+    return effectsConfiguration()->effectsDockEnabled();
+}
+
+void PluginPreferencesModel::setEffectsDockEnabled(bool enabled)
+{
+    if (effectsDockEnabled() == enabled) {
+        return;
+    }
+    effectsConfiguration()->setEffectsDockEnabled(enabled);
 }
 
 QStringList PluginPreferencesModel::lv2CustomPaths() const

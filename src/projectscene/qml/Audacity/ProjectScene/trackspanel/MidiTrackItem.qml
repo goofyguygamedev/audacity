@@ -138,7 +138,10 @@ TrackItem {
                             //: Tooltip of a button in a MIDI track header
                             toolTipTitle: qsTrc("projectscene", "Octave down")
                             //: Tooltip description of a button in a MIDI track header
-                            toolTipDescription: qsTrc("projectscene", "Move this track's notes down an octave. More in the track menu › Transpose")
+                            toolTipDescription: root.item && root.item.voiceInput
+                                                //: Track header octave button on a track played by voice
+                                                ? qsTrc("projectscene", "Move this track's notes and your voice down an octave. More in the track menu › Transpose")
+                                                : qsTrc("projectscene", "Move this track's notes down an octave. More in the track menu › Transpose")
 
                             navigation.panel: root.headerNavigationPanel
                             navigation.order: root.extraControlsNavigationStart + 1
@@ -159,7 +162,10 @@ TrackItem {
                             //: Tooltip of a button in a MIDI track header
                             toolTipTitle: qsTrc("projectscene", "Octave up")
                             //: Tooltip description of a button in a MIDI track header
-                            toolTipDescription: qsTrc("projectscene", "Move this track's notes up an octave. More in the track menu › Transpose")
+                            toolTipDescription: root.item && root.item.voiceInput
+                                                //: Track header octave button on a track played by voice
+                                                ? qsTrc("projectscene", "Move this track's notes and your voice up an octave. More in the track menu › Transpose")
+                                                : qsTrc("projectscene", "Move this track's notes up an octave. More in the track menu › Transpose")
 
                             navigation.panel: root.headerNavigationPanel
                             navigation.order: root.extraControlsNavigationStart + 1

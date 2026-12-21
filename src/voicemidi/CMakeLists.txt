@@ -10,6 +10,7 @@ set(MODULE_SRC
     ${CMAKE_CURRENT_LIST_DIR}/voicemidimodule.cpp
     ${CMAKE_CURRENT_LIST_DIR}/voicemidimodule.h
     ${CMAKE_CURRENT_LIST_DIR}/ivoicemidi.h
+    ${CMAKE_CURRENT_LIST_DIR}/voicemidicommands.h
 
     # The listening part: plain C++, no au3 or Qt
     ${CMAKE_CURRENT_LIST_DIR}/voicetracker.cpp
@@ -19,11 +20,14 @@ set(MODULE_SRC
     ${CMAKE_CURRENT_LIST_DIR}/internal/voiceinput.h
     ${CMAKE_CURRENT_LIST_DIR}/internal/voicemidicontroller.cpp
     ${CMAKE_CURRENT_LIST_DIR}/internal/voicemidicontroller.h
+    ${CMAKE_CURRENT_LIST_DIR}/internal/voicemidicommandscontroller.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/internal/voicemidicommandscontroller.h
     )
 
 set(MODULE_LINK
     muse::global
     miditrack
+    playback
     record
     )
 

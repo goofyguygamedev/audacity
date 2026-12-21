@@ -63,4 +63,6 @@ void Vst3ViewLauncher::showRealtimeEffect(const RealtimeEffectStatePtr& state) c
     instancesRegister()->regInstance(effectId, instance, state->GetAccess());
     registerFxPlugin(state->GetInstance()->id());
     doShowRealtimeEffect(state);
+    // daw/main: registrations are counted now (ADR-0034); the viewer dialog holds its own.
+    instancesRegister()->unregInstance(instance);
 }

@@ -24,6 +24,9 @@ class PluginPreferencesModel : public QObject, public muse::Contextable, public 
 
     Q_PROPERTY(effects::EffectMenuOrganization effectMenuOrganization READ effectMenuOrganization NOTIFY effectMenuOrganizationChanged)
 
+    // daw/main: the effects dock (ADR-0034)
+    Q_PROPERTY(bool effectsDockEnabled READ effectsDockEnabled WRITE setEffectsDockEnabled NOTIFY effectsDockEnabledChanged)
+
     Q_PROPERTY(QStringList lv2CustomPaths READ lv2CustomPaths NOTIFY lv2CustomPathsChanged)
     Q_PROPERTY(QStringList vst3CustomPaths READ vst3CustomPaths NOTIFY vst3CustomPathsChanged)
 
@@ -42,6 +45,9 @@ public:
 
     effects::EffectMenuOrganization effectMenuOrganization() const;
     Q_INVOKABLE void setEffectMenuOrganization(effects::EffectMenuOrganization);
+
+    bool effectsDockEnabled() const;
+    void setEffectsDockEnabled(bool enabled);
 
     QStringList lv2CustomPaths() const;
     QStringList vst3CustomPaths() const;
@@ -65,6 +71,7 @@ public:
 
 signals:
     void effectMenuOrganizationChanged();
+    void effectsDockEnabledChanged();
     void lv2CustomPathsChanged();
     void vst3CustomPathsChanged();
     void extensionPreferencesChanged();

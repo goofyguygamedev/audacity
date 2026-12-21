@@ -197,6 +197,16 @@ const std::vector<CommandInfo> s_commandInfos = {
         Decoration(rcommand::Checkable::Yes),
         Availability::UI
     },
+    CommandInfo{   // daw/main: the docked Effects strip (ADR-0034)
+        APP_TOGGLE_EFFECTS_DOCK_COMMAND,
+        //: Command title: shown as a menu item or a button label; keep it short
+        TranslatableString("command", "&Effects dock"),
+        //: Command description: shown as a tooltip; can be a full sentence
+        TranslatableString("command_description", "Show/hide the effects dock at the bottom, with the controls of every track's effects"),
+        InputSchema(),
+        Decoration(rcommand::Checkable::Yes),
+        Availability::UI
+    },
     CommandInfo{
         APP_TOGGLE_MACRO_MANAGER_PANEL_COMMAND,
         //: Command title: shown as a menu item or a button label; keep it short

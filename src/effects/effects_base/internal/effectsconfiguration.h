@@ -44,7 +44,12 @@ public:
     void setVst3CustomPaths(const muse::io::paths_t& paths) override;
     muse::async::Notification vst3CustomPathsChanged() const override;
 
+    bool effectsDockEnabled() const override;
+    void setEffectsDockEnabled(bool enabled) override;
+    muse::async::Notification effectsDockEnabledChanged() const override;
+
 private:
+    muse::async::Notification m_effectsDockEnabledChanged;
     muse::async::Notification m_applyEffectToAllAudioChanged;
     muse::async::Notification m_effectMenuOrganizationChanged;
     muse::async::Notification m_effectUIModeChanged;

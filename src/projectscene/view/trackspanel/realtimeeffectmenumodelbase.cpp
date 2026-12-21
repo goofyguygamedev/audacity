@@ -55,7 +55,22 @@ MenuItem* RealtimeEffectMenuModelBase::makeEffectItem(const effects::EffectId& e
 
 std::optional<au::trackedit::TrackId> RealtimeEffectMenuModelBase::trackId() const
 {
-    return m_isMasterTrack ? au::effects::IRealtimeEffectService::masterTrackId : trackSelection()->selectedTrackId();
+    if (m_isMasterTrack) {
+        return au::effects::IRealtimeEffectService::masterTrackId;
+    }
+    if (m_targetTrackId >= 0) { // daw/main (ADR-0034)
+        return static_cast<au::trackedit::TrackId>(m_targetTrackId);
+    }
+    return trackSelection()->selectedTrackId();
+}
+
+void RealtimeEffectMenuModelBase::setTargetTrackId(int trackId)
+{
+    if (m_targetTrackId == trackId) {
+        return;
+    }
+    m_targetTrackId = trackId;
+    emit targetTrackIdChanged();
 }
 
 void RealtimeEffectMenuModelBase::prop_setIsMasterTrack(bool isMasterTrack)

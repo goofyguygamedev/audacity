@@ -16,6 +16,7 @@
 
 #include <array>
 #include <cstddef>
+#include <cstdint>
 
 namespace au::voicemidi {
 struct VoiceEvent {
@@ -26,15 +27,48 @@ struct VoiceEvent {
     Type type = Type::NoteOn;
     int pitch = 60;
     int velocity = 100; //!< NoteOn: from how loud the note starts
+    //! The input frame (of the block given to process) at which it was decided
+    size_t frame = 0;
+    //! Seconds between when it was sung (or stopped) and `frame`: recognising takes a moment
+    double delay = 0.0;
 };
 
 struct VoiceTrackerSettings {
     int octaveShift = 0;     //!< -2..+2: added to every note, in octaves
     double gateDb = -45.0;   //!< quieter than this (dBFS, RMS) is silence
+    //! 0..1: how fast the voice is followed. 0 = steady (a note needs a steady, clear pitch and
+    //! wobbles are ignored), 1 = quick (fast runs and breathy voices; may flicker). 0.5 = default.
+    double sensitivity = 0.5;
+    //! Key correction: the pitch classes (bit 0 = C .. bit 11 = B) a played note may have; a sung
+    //! pitch plays the nearest allowed note. 0xFFF = every note.
+    uint16_t allowedNotes = 0xFFF;
+    //! The played notes stay in lowNote..highNote; sung pitches outside move by octaves into it
+    int lowNote = 0;
+    int highNote = 127;
+    //! Advanced: a new note starts at least this many seconds after the last one started (the
+    //! note playing holds meanwhile); 0 = no limit. "N changes per S seconds" = S / N.
+    double minNoteSeconds = 0.0;
 };
 
-//! 0..1 (the sensitivity slider) to a gate level: 0 = -25 dBFS (only loud singing), 1 = -65 dBFS
-double gateForSensitivity(double sensitivity);
+enum class ScaleKind {
+    Major = 0,
+    Minor,
+    HarmonicMinor,
+    MajorPentatonic,
+    MinorPentatonic,
+    Blues,
+    Dorian,
+    Mixolydian,
+    Chromatic,
+};
+constexpr int SCALE_KIND_COUNT = 9;
+
+//! The pitch classes of a scale on `tonic` (0 = C), as VoiceTrackerSettings::allowedNotes
+uint16_t scaleNotes(int tonic, ScaleKind scale);
+
+//! The note a pitch (after the octave shift) plays: the nearest allowed note in the range (a pitch
+//! outside it first moves by octaves into it); `prefer` wins a tie. -1 when no note is allowed.
+int correctNote(double pitch, const VoiceTrackerSettings& settings, int prefer = -1);
 
 class VoiceTracker
 {
@@ -61,12 +95,26 @@ public:
 
     //! The note sounding now (after the octave shift), -1 when none
     int soundingNote() const { return m_sounding; }
+    //! The note a pitch (after the octave shift) plays: the nearest allowed note in the range;
+    //! `prefer` wins a tie. -1 when no note is allowed.
+    int correctedNote(double pitch, int prefer = -1) const;
     //! The last measured level, dBFS (RMS over the analysis window)
     double levelDb() const { return m_levelDb; }
-    //! The last clear pitch, as a MIDI note with cents (before the octave shift); 0 when none
+    //! The last clear pitch, as a MIDI note with cents (after the octave shift); 0 when none
     double heardPitch() const { return m_heardPitch; }
 
 private:
+    //! How quickly notes start and move, from the sensitivity
+    struct Tuning {
+        int startFrames = 3;          // 12 ms near one semitone starts a note
+        int moveFrames = 6;           // 24 ms away from the note moves it
+        int jumpFrames = 3;           // ... 12 ms for a jump of 2 semitones or more
+        double moveDeviation = 0.6;   // semitones from the note before it may move
+        double startTolerance = 0.45; // semitones from the nearest semitone to count as steady
+        double maxAperiodicity = 0.3; // how unclear (breathy) a pitch may be
+    };
+    static Tuning tuningFor(double sensitivity);
+
     struct Biquad {
         double b0 = 1, b1 = 0, b2 = 0, a1 = 0, a2 = 0;
         double z1 = 0, z2 = 0;
@@ -83,11 +131,15 @@ private:
     void analyse(VoiceEvent* out, size_t maxEvents, size_t& count);
     //! YIN: the period in analysis samples (with interpolation) and its aperiodicity (0 = clean)
     bool detect(double& periodOut, double& aperiodicityOut);
-    void pushEvent(VoiceEvent* out, size_t maxEvents, size_t& count, VoiceEvent::Type type, int pitch, int velocity);
+    void pushEvent(VoiceEvent* out, size_t maxEvents, size_t& count, VoiceEvent::Type type, int pitch, int velocity,
+                   double delay = 0.0);
+    //! Seconds of analysis behind a decision taken after `frames` analysis frames
+    static double framesDelay(int frames);
     int velocityForLevel(double db) const;
 
     VoiceTrackerSettings m_settings;
     VoiceTrackerSettings m_pending;
+    Tuning m_tuning;
     bool m_settingsChanged = false;
 
     double m_inputRate;
@@ -99,6 +151,7 @@ private:
     Biquad m_lowPass2;
 
     static constexpr int BUFFER = 1024; // > WINDOW + longest period
+    size_t m_inputFrame = 0; // the input frame being processed (for VoiceEvent::frame)
     std::array<float, BUFFER> m_buffer {};
     size_t m_write = 0;   // total analysis samples written
     int m_sinceHop = 0;
@@ -106,12 +159,13 @@ private:
     std::array<double, 260> m_diff {}; // > ANALYSIS_RATE / MIN_HZ
 
     // Note state
-    int m_sounding = -1;      // after octave shift
-    int m_note = -1;          // before octave shift
+    int m_sounding = -1;      // the note playing (after octave shift and correction)
+    int m_note = -1;          // same; kept apart for clarity of the state machine
     int m_candidate = -1;
     int m_candidateFrames = 0;
     int m_unvoicedFrames = 0;
     int m_noteFrames = 0;
+    int m_sinceStartFrames = 1 << 20; // analysis frames since the last NoteOn (for minNoteSeconds)
     std::array<double, 3> m_recentPitch {};
     int m_recentCount = 0;
     std::array<double, 10> m_recentLevels {};

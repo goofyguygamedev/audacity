@@ -326,6 +326,25 @@ DockPage {
                     tracksNavModel.fallbackNavigationControl = trackstitleBarItem.addTrackNavigation
                 }
 
+                // daw/main: the effects dock (ADR-0034) is open only while this panel's effects
+                // section is open for a track that has effects (and the dock setting is on).
+                EffectsDockModel {
+                    id: effectsDockState
+
+                    controlsDock: true
+                    effectsSectionOpen: tracksPanel.showEffectsSection
+
+                    readonly property bool wantsDock: dockEnabled && effectsSectionOpen && count > 0
+
+                    onWantsDockChanged: setDockOpen(wantsDock)
+
+                    Component.onCompleted: {
+                        load()
+                        // after the dock window has restored its layout
+                        Qt.callLater(function () { effectsDockState.setDockOpen(effectsDockState.wantsDock) })
+                    }
+                }
+
                 TracksTitleBar {
                     id: trackstitleBarItem
 
@@ -518,6 +537,32 @@ DockPage {
             LibraryPanel {
                 navigationSection: libraryPanel.navigationSection
                 navigationOrderStart: libraryPanel.contentNavigationPanelOrderStart
+            }
+        },
+        // daw/main: every track's effects with their controls, docked at the bottom (ADR-0034)
+        DockPanel {
+            id: effectsDockPanel
+
+            objectName: root.pageModel.effectsDockPanelName()
+            title: qsTrc("appshell", "Effects")
+
+            navigationSection: root.navigationPanelSec(effectsDockPanel.location)
+
+            height: 340
+            minimumHeight: root.horizontalPanelMinHeight
+            maximumHeight: root.horizontalPanelMaxHeight
+
+            groupName: root.horizontalPanelsGroup
+            location: Location.Bottom
+
+            //! NOTE: opened and closed with the tracks panel's effects section (effectsDockState)
+            visible: false
+
+            dropDestinations: root.horizontalPanelDropDestinations
+
+            EffectsDock {
+                navigationSection: effectsDockPanel.navigationSection
+                navigationOrderStart: effectsDockPanel.contentNavigationPanelOrderStart
             }
         }
     ]

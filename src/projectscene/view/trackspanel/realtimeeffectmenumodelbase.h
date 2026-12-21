@@ -17,6 +17,8 @@ class RealtimeEffectMenuModelBase : public muse::uicomponents::AbstractMenuModel
 {
     Q_OBJECT
     Q_PROPERTY(bool isMasterTrack READ isMasterTrack WRITE prop_setIsMasterTrack NOTIFY isMasterTrackChanged)
+    // daw/main: the effects dock adds to the track of its box, not the selected one (ADR-0034); -1 = selected track
+    Q_PROPERTY(int targetTrackId READ targetTrackId WRITE setTargetTrackId NOTIFY targetTrackIdChanged)
 
     muse::ContextInject<effects::IEffectsMenuProvider> effectsMenuProvider{ this };
     muse::ContextInject<IRealtimeEffectPanelTrackSelection> trackSelection{ this };
@@ -30,6 +32,8 @@ public:
 protected:
     std::optional<au::trackedit::TrackId> trackId() const;
     bool isMasterTrack() const { return m_isMasterTrack; }
+    int targetTrackId() const { return m_targetTrackId; }
+    void setTargetTrackId(int trackId);
     muse::uicomponents::MenuItemList effectMenus();
     muse::uicomponents::MenuItem* makeEffectItem(const effects::EffectId& effectId);
 
@@ -38,6 +42,7 @@ protected:
 
 signals:
     void isMasterTrackChanged();
+    void targetTrackIdChanged();
 
 private:
     void prop_setIsMasterTrack(bool isMasterTrack);
@@ -48,6 +53,7 @@ private:
     muse::uicomponents::MenuItem* makeMenuSeparator() final override { return makeSeparator(); }
 
     bool m_isMasterTrack = false;
+    int m_targetTrackId = -1;
     bool m_menuIsUpToDate = false;
 };
 }

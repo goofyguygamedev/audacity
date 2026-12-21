@@ -1221,6 +1221,11 @@ void MidiTrackItem::openSoundPacks()
 
 void MidiTrackItem::transposeTrack(int semitones)
 {
+    // On a voice track the octave buttons also move what the voice plays, so sung notes stay with
+    // the track's notes (the voice octave is clamped to its -2..+2)
+    if (voiceInput() && voiceMidi() && semitones % 12 == 0 && semitones != 0) {
+        voiceMidi()->setOctaveShift(voiceMidi()->octaveShift() + semitones / 12);
+    }
     if (dispatcher()) {
         dispatcher()->dispatch(muse::rcommand::make_query(au::miditrack::MIDITRACK_TRANSPOSE_COMMAND, {
             { au::miditrack::MIDITRACK_TRACK_ID_PARAM, muse::Val(static_cast<int64_t>(trackId())) },

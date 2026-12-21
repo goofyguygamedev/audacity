@@ -117,6 +117,7 @@ void MidiTrackContext::registerExports()
 
     ioc()->registerExport<IMidiTrackNotes>(mname, m_notes);
     ioc()->registerExport<IMidiLiveMonitor>(mname, m_liveMonitor); // daw/main: ADR-0030
+    ioc()->registerExport<IMidiRecorder>(mname, m_recorder); // daw/main: voice takes (ADR-0030)
     ioc()->registerExport<ISampleInstruments>(mname, m_sampleInstruments);
     m_patternActions = std::make_shared<PatternActions>(iocContext());
     ioc()->registerExport<IPatternActions>(mname, m_patternActions);

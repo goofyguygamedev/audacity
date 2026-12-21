@@ -23,6 +23,9 @@
         <file>qml/Audacity/ProjectScene/trackspanel/LabelTrackItem.qml</file>
         <file>qml/Audacity/ProjectScene/trackspanel/MidiTrackItem.qml</file>
         <file>qml/Audacity/ProjectScene/trackspanel/VoiceSettingsPopup.qml</file>
+        <file>qml/Audacity/ProjectScene/voicemidi/VoiceSettingsDialog.qml</file>
+        <file>qml/Audacity/ProjectScene/voicemidi/VoiceThresholdMeter.qml</file>
+        <file>qml/Audacity/ProjectScene/voicemidi/VoiceKeyboard.qml</file>
         <file>qml/Audacity/ProjectScene/trackspanel/TrackSelectionBar.qml</file>
         <file>qml/Audacity/ProjectScene/trackspanel/TracksTitleBar.qml</file>
         <file>qml/Audacity/ProjectScene/trackspanel/TracksTitleBarBackground.qml</file>
@@ -79,6 +82,8 @@
         <file>qml/Audacity/ProjectScene/tracksitemsview/clipfades/FadeSection.qml</file>
         <file>qml/Audacity/ProjectScene/historypanel/HistoryPanel.qml</file>
         <file>qml/Audacity/ProjectScene/librarypanel/LibraryPanel.qml</file>
+        <file>qml/Audacity/ProjectScene/effectsdock/EffectsDock.qml</file>
+        <file>qml/Audacity/ProjectScene/effectsdock/EffectsDockTile.qml</file>
         <file>qml/Audacity/ProjectScene/toolbars/WorkspacesToolBar.qml</file>
         <file>qml/Audacity/ProjectScene/tracksitemsview/PlayRegion.qml</file>
         <file>qml/Audacity/ProjectScene/tracksitemsview/LoopRegionGuideline.qml</file>

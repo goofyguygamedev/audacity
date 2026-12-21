@@ -15,6 +15,7 @@ static const std::string EFFECT_UI_MODE_PREFIX = "effects/effectUIMode/";
 static const std::string LAST_USED_PRESET_PREFIX = "effects/lastUsedPreset/";
 static const muse::Settings::Key LV2_CUSTOM_PATHS(moduleName, "effects/lv2CustomPaths");
 static const muse::Settings::Key VST3_CUSTOM_PATHS(moduleName, "effects/vst3CustomPaths");
+static const muse::Settings::Key EFFECTS_DOCK_ENABLED(moduleName, "effects/dockEffects"); // daw/main (ADR-0034)
 
 static muse::io::paths_t readPathList(const muse::Settings::Key& key)
 {
@@ -60,6 +61,11 @@ void EffectsConfiguration::init()
     });
 
     muse::settings()->setDefaultValue(PREVIEW_MAX_DURATION, muse::Val(60.0));
+
+    muse::settings()->setDefaultValue(EFFECTS_DOCK_ENABLED, muse::Val(true));
+    muse::settings()->valueChanged(EFFECTS_DOCK_ENABLED).onReceive(nullptr, [this](const muse::Val&) {
+        m_effectsDockEnabledChanged.notify();
+    });
 
     muse::settings()->setDefaultValue(LV2_CUSTOM_PATHS, muse::Val(muse::ValList {}));
     muse::settings()->valueChanged(LV2_CUSTOM_PATHS).onReceive(nullptr, [this](const muse::Val&) {
@@ -210,4 +216,20 @@ void EffectsConfiguration::setVst3CustomPaths(const muse::io::paths_t& paths)
 muse::async::Notification EffectsConfiguration::vst3CustomPathsChanged() const
 {
     return m_vst3CustomPathsChanged;
+}
+
+// daw/main: the docked Effects strip (ADR-0034)
+bool EffectsConfiguration::effectsDockEnabled() const
+{
+    return muse::settings()->value(EFFECTS_DOCK_ENABLED).toBool();
+}
+
+void EffectsConfiguration::setEffectsDockEnabled(bool enabled)
+{
+    muse::settings()->setSharedValue(EFFECTS_DOCK_ENABLED, muse::Val(enabled));
+}
+
+muse::async::Notification EffectsConfiguration::effectsDockEnabledChanged() const
+{
+    return m_effectsDockEnabledChanged;
 }

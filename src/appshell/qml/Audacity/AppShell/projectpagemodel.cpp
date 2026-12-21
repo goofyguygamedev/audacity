@@ -107,6 +107,11 @@ QString ProjectPageModel::libraryPanelName() const
     return LIBRARY_PANEL_NAME;
 }
 
+QString ProjectPageModel::effectsDockPanelName() const
+{
+    return EFFECTS_DOCK_PANEL_NAME;
+}
+
 QString ProjectPageModel::statusBarName() const
 {
     return PROJECT_STATUSBAR_NAME;

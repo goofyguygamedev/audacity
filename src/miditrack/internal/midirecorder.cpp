@@ -5,6 +5,7 @@
 */
 #include "midirecorder.h"
 
+#include <algorithm>
 #include <cmath>
 
 #include "framework/global/log.h"
@@ -96,6 +97,8 @@ void MidiRecorder::begin(bool midiOnly)
     }
     m_held.clear();
     m_recorded.clear();
+    m_voiceHeld.clear();
+    m_voiceRecorded.clear();
     m_midiOnly = midiOnly;
 
     if (midiOnly) {
@@ -147,6 +150,30 @@ void MidiRecorder::onEvent(const MidiInputEvent& e)
     }
 }
 
+void MidiRecorder::addVoiceNote(int pitch, int velocity, double secondsAgo)
+{
+    if (!m_active) {
+        return;
+    }
+    // Sung before the take started (the voice is recognised a little late): starts with the take
+    const double t = std::max(m_takeStart, now() - std::max(0.0, secondsAgo));
+    const auto close = [this, t](int p) {
+        if (auto it = m_voiceHeld.find(p); it != m_voiceHeld.end()) {
+            it->second.duration = std::max(MIN_NOTE_SECONDS, t - it->second.startTime);
+            m_voiceRecorded.push_back(it->second);
+            m_voiceHeld.erase(it);
+        }
+    };
+    close(pitch);
+    if (velocity > 0) {
+        MidiNote n;
+        n.startTime = t;
+        n.pitch = pitch;
+        n.velocity = velocity;
+        m_voiceHeld[pitch] = n;
+    }
+}
+
 void MidiRecorder::finish()
 {
     if (!m_active) {
@@ -159,18 +186,34 @@ void MidiRecorder::finish()
         m_recorded.push_back(n);
     }
     m_held.clear();
+    for (auto& [pitch, n] : m_voiceHeld) {
+        n.duration = std::max(MIN_NOTE_SECONDS, end - n.startTime);
+        m_voiceRecorded.push_back(n);
+    }
+    m_voiceHeld.clear();
 
     // The stream time after stopping can be stale: take the end from the notes if it is later
     double takeEnd = end;
-    for (const MidiNote& n : m_recorded) {
-        takeEnd = std::max(takeEnd, n.startTime + n.duration);
+    for (const MidiNotes* notes : { &m_recorded, &m_voiceRecorded }) {
+        for (const MidiNote& n : *notes) {
+            takeEnd = std::max(takeEnd, n.startTime + n.duration);
+        }
     }
 
-    LOGI() << "MIDI recording finished: " << m_recorded.size() << " notes";
-    if (midiTrackNotes() && !m_recorded.empty()) {
+    LOGI() << "MIDI recording finished: " << m_recorded.size() << " notes, " << m_voiceRecorded.size() << " sung";
+    if (midiTrackNotes()) {
         for (const trackedit::TrackId track : m_tracks) {
-            midiTrackNotes()->addRecordedNotes(track, m_recorded, m_takeStart, takeEnd);
+            // The keyboard records into every armed MIDI track, the voice into those listening to it
+            MidiNotes notes = m_recorded;
+            if (trackInputs() && trackInputs()->trackInput(track).kind == record::TrackInputKind::Microphone) {
+                notes.insert(notes.end(), m_voiceRecorded.begin(), m_voiceRecorded.end());
+            }
+            if (!notes.empty()) {
+                std::sort(notes.begin(), notes.end(), [](const MidiNote& a, const MidiNote& b) { return a.startTime < b.startTime; });
+                midiTrackNotes()->addRecordedNotes(track, notes, m_takeStart, takeEnd);
+            }
         }
     }
     m_recorded.clear();
+    m_voiceRecorded.clear();
 }

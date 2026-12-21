@@ -24,10 +24,11 @@
 #include "record/irecordtrackinputs.h"
 
 #include "../imidiinputdevices.h"
+#include "../imidirecorder.h"
 #include "../imiditracknotes.h"
 
 namespace au::miditrack {
-class MidiRecorder : public muse::rcommand::Commandable, public muse::async::Asyncable, public muse::Contextable
+class MidiRecorder : public IMidiRecorder, public muse::rcommand::Commandable, public muse::async::Asyncable, public muse::Contextable
 {
     muse::GlobalInject<IMidiInputDevices> midiInputDevices;
 
@@ -44,7 +45,8 @@ public:
 
     void init();
 
-    bool isRecording() const { return m_active; }
+    bool isRecording() const override { return m_active; }
+    void addVoiceNote(int pitch, int velocity, double secondsAgo) override;
 
 private:
     muse::Ret toggleMidiTake();
@@ -60,5 +62,8 @@ private:
     std::vector<trackedit::TrackId> m_tracks;
     std::map<int, MidiNote> m_held; //!< pitch -> note waiting for its note-off
     MidiNotes m_recorded;
+    // The voice (ADR-0030): its own notes, for the armed tracks whose input is the voice
+    std::map<int, MidiNote> m_voiceHeld;
+    MidiNotes m_voiceRecorded;
 };
 }

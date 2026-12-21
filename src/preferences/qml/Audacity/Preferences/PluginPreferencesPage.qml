@@ -40,6 +40,21 @@ PreferencesPage {
             }
         }
 
+        SeparatorLine {}
+
+        EffectsDockSection { // daw/main (ADR-0034)
+            pluginPreferencesModel: preferencesModel
+
+            navigation.section: root.navigationSection
+            navigation.order: root.navigationOrderStart + 50
+
+            onFocusChanged: {
+                if (activeFocus) {
+                    root.ensureContentVisibleRequested(Qt.rect(x, y, width, height))
+                }
+            }
+        }
+
         SeparatorLine {
             visible: lv2Section.visible
         }

@@ -32,6 +32,7 @@ qt_add_qml_module(uicomponents_qml
         components/DropdownWithTitle.qml
         components/Frequency.qml
         components/GridPlot.qml
+        components/LayoutOverflowCheck.qml
         components/MarqueeSelection.qml
         components/PreviewMenu.qml
         components/PreviewMenuLoader.qml

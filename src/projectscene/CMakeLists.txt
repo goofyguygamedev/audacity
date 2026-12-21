@@ -253,6 +253,8 @@ set(MODULE_SRC
     ${CMAKE_CURRENT_LIST_DIR}/view/historypanel/historypanelmodel.h
     ${CMAKE_CURRENT_LIST_DIR}/view/librarypanel/librarypanelmodel.cpp
     ${CMAKE_CURRENT_LIST_DIR}/view/librarypanel/librarypanelmodel.h
+    ${CMAKE_CURRENT_LIST_DIR}/view/effectsdock/effectsdockmodel.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/view/effectsdock/effectsdockmodel.h
     ${CMAKE_CURRENT_LIST_DIR}/view/soundpacks/soundpacksmodel.cpp
     ${CMAKE_CURRENT_LIST_DIR}/view/soundpacks/soundpacksmodel.h
     ${CMAKE_CURRENT_LIST_DIR}/view/randomsong/randomsongmodel.cpp
